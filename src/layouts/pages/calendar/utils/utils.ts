@@ -75,3 +75,36 @@ export  const getDateRangeFromWeek = (
     endDate: formatDate(endDate),
   };
 };
+
+export type CalendarMonth = { year: number; month: number };
+
+const shiftCalendarMonth = (year: number, month: number, delta: number): CalendarMonth => {
+  const date = new Date(year, month - 1 + delta, 1);
+  return { year: date.getFullYear(), month: date.getMonth() + 1 };
+};
+
+// FullCalendar month grids include the leading and trailing days that complete a week.
+// rangeEnd is exclusive, matching FullCalendar's datesSet end.
+export const getMonthsCoveringRange = (rangeStart: Date, rangeEndExclusive: Date): CalendarMonth[] => {
+  if (Number.isNaN(rangeStart.getTime()) || Number.isNaN(rangeEndExclusive.getTime())) return [];
+  if (rangeEndExclusive.getTime() <= rangeStart.getTime()) return [];
+
+  const months: CalendarMonth[] = [];
+  const cursor = new Date(rangeStart.getFullYear(), rangeStart.getMonth(), 1);
+  const lastVisibleDay = new Date(rangeEndExclusive.getTime() - 1);
+  const lastMonth = new Date(lastVisibleDay.getFullYear(), lastVisibleDay.getMonth(), 1);
+
+  while (cursor.getTime() <= lastMonth.getTime()) {
+    months.push({ year: cursor.getFullYear(), month: cursor.getMonth() + 1 });
+    cursor.setMonth(cursor.getMonth() + 1);
+  }
+
+  return months;
+};
+
+export const getFallbackVisibleMonths = (year?: number, month?: number): CalendarMonth[] => {
+  const now = new Date();
+  const baseYear = year != null && !Number.isNaN(year) ? year : now.getFullYear();
+  const baseMonth = month != null && !Number.isNaN(month) ? month : now.getMonth() + 1;
+  return [-1, 0, 1].map((delta) => shiftCalendarMonth(baseYear, baseMonth, delta));
+};
