@@ -19,7 +19,7 @@ import {
   UserApi,
   UserAppDto,
 } from "api/generated/api";
-import { getCurrentDate, getUserInitials } from "./utils/utils";
+import { getCurrentDate, getFallbackVisibleMonths, getMonthsCoveringRange, getUserInitials } from "./utils/utils";
 import { calendarOptions } from "./config/calendarConfig";
 import getConfiguration from "confiuration";
 import "./css/styles.css";
@@ -400,7 +400,10 @@ function CalendarPage(): JSX.Element {
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
   const [selectedEventStartDate, setSelectedEventStartDate] = useState<string | null>(null);
   const [selectedEventEndDate, setSelectedEventEndDate] = useState<string | null>(null);
-  const [selectedEventDate, setSelectedEventDate] = useState<{ start: string; end: string }>({ start: "", end: "" });
+  const visibleRangeRef = useRef<{ start: Date; end: Date } | null>(null);
+  const fetchRequestRef = useRef(0);
+  const lastFetchedKeyRef = useRef("");
+  const inFlightKeyRef = useRef("");
   const [searchByName, setSearchByName] = useState<UserAppDto[]>([]);
   const [selectedFieldUsers, setSelectedFieldUsers] = useState<UserApp[]>([]);
   const [userData, setUserData] = useState<UserApp[]>([]);
@@ -569,6 +572,8 @@ function CalendarPage(): JSX.Element {
       let data = await api.apiUserCalendarPost(newTask);
       let customYear = new Date(newTask.startDate).getFullYear();
       let customMonth = new Date(newTask.startDate).getMonth() + 1;
+      lastFetchedKeyRef.current = "";
+      inFlightKeyRef.current = "";
       fetchEvents(customYear, customMonth);
     } catch (error) {
     } finally {
@@ -595,6 +600,8 @@ function CalendarPage(): JSX.Element {
       let data = await api.apiUserCalendarPut(updateTask);
       let customYear = new Date(updatedTask.startDate).getFullYear();
       let customMonth = new Date(updatedTask.startDate).getMonth() + 1;
+      lastFetchedKeyRef.current = "";
+      inFlightKeyRef.current = "";
       fetchEvents(customYear, customMonth);
     } catch (error) {
     }
@@ -613,6 +620,8 @@ function CalendarPage(): JSX.Element {
       dispatchAlert({ message: "Görev başarıyla silindi", type: "Success" });
       let customYear = new Date(eventStartDate).getFullYear();
       let customMonth = new Date(eventStartDate).getMonth() + 1;
+      lastFetchedKeyRef.current = "";
+      inFlightKeyRef.current = "";
       fetchEvents(customYear, customMonth);
     } catch (error) {
     } finally {
@@ -777,24 +786,60 @@ function CalendarPage(): JSX.Element {
   const fetchEvents = useCallback(
     async (customYear?: number, customMonth?: number) => {
       if (!selectedDepartment && !selectedLevel && selectedFieldUsers.length === 0) return;
+
+      const userIds =
+        selectedUsers.length > 0
+          ? selectedUsers.map((user) => user.id)
+          : teamUsers.map((user) => user.id);
+      if (userIds.length === 0) {
+        lastFetchedKeyRef.current = "";
+        inFlightKeyRef.current = "";
+        setEvents([]);
+        return;
+      }
+
+      const visibleRange = visibleRangeRef.current;
+      const months = visibleRange
+        ? getMonthsCoveringRange(visibleRange.start, visibleRange.end)
+        : getFallbackVisibleMonths(customYear, customMonth);
+      if (months.length === 0) return;
+
+      const rangeKey = `${months.map((item) => `${item.year}-${item.month}`).join(",")}|${[...userIds].sort().join(",")}`;
+      if (lastFetchedKeyRef.current === rangeKey || inFlightKeyRef.current === rangeKey) return;
+
+      inFlightKeyRef.current = rangeKey;
+      const requestId = ++fetchRequestRef.current;
+
       try {
         dispatchBusy({ isBusy: true });
         const conf = getConfiguration();
         const api = new UserCalendarApi(conf);
-        const userIds =
-          selectedUsers.length > 0
-            ? selectedUsers.map((user) => user.id)
-            : teamUsers.map((user) => user.id);
         const userEmails = selectedUsers.map((user) => user.email);
-        if (userIds.length === 0) {
-          setEvents([]);
-          return;
+
+        const [leaveSettled, taskSettled] = await Promise.all([
+          Promise.allSettled(
+            months.map((item) =>
+              api.apiUserCalendarGetEmployeeLeavesByMonthlyGet(item.year, item.month, userEmails)
+            )
+          ),
+          Promise.allSettled(
+            months.map((item) => api.apiUserCalendarGetByUsersGet(item.year, item.month, userIds))
+          ),
+        ]);
+        if (requestId !== fetchRequestRef.current) return;
+
+        const leaveResponses = leaveSettled.flatMap((item) =>
+          item.status === "fulfilled" ? [item.value] : []
+        );
+        const taskResponses = taskSettled.flatMap((item) =>
+          item.status === "fulfilled" ? [item.value] : []
+        );
+        const failedRequests = [...leaveSettled, ...taskSettled].filter(
+          (item): item is PromiseRejectedResult => item.status === "rejected"
+        );
+        if (taskResponses.length === 0) {
+          throw failedRequests[0]?.reason ?? new Error("Calendar tasks could not be loaded");
         }
-        const now = new Date();
-        const year = customYear;
-        const month = customMonth;
-        const { data: userLeavesAndHolidays } =
-          (await api.apiUserCalendarGetEmployeeLeavesByMonthlyGet(year, month, userEmails)) as any;
 
         interface LeaveItem {
           pernr: string;
@@ -814,30 +859,33 @@ function CalendarPage(): JSX.Element {
         const leaveItems: LeaveItem[] = [];
         const holidayItems: HolidayItem[] = [];
 
-        if (userLeavesAndHolidays && typeof userLeavesAndHolidays === "object") {
-          if (userLeavesAndHolidays.holidays && Array.isArray(userLeavesAndHolidays.holidays)) {
-            holidayItems.push(...userLeavesAndHolidays.holidays);
-          }
-          for (const key in userLeavesAndHolidays) {
-            if (key === "holidays" && Array.isArray(userLeavesAndHolidays[key])) {
-              holidayItems.push(...userLeavesAndHolidays[key]);
-            } else if (key === "leaves" && Array.isArray(userLeavesAndHolidays[key])) {
-              leaveItems.push(...userLeavesAndHolidays[key]);
+        leaveResponses.forEach((response) => {
+          const userLeavesAndHolidays = response?.data as any;
+          if (userLeavesAndHolidays && typeof userLeavesAndHolidays === "object") {
+            if (userLeavesAndHolidays.holidays && Array.isArray(userLeavesAndHolidays.holidays)) {
+              holidayItems.push(...userLeavesAndHolidays.holidays);
+            }
+            for (const key in userLeavesAndHolidays) {
+              if (key === "holidays" && Array.isArray(userLeavesAndHolidays[key])) {
+                holidayItems.push(...userLeavesAndHolidays[key]);
+              } else if (key === "leaves" && Array.isArray(userLeavesAndHolidays[key])) {
+                leaveItems.push(...userLeavesAndHolidays[key]);
+              }
             }
           }
-        }
-        if (userLeavesAndHolidays && Array.isArray(userLeavesAndHolidays)) {
-          userLeavesAndHolidays.forEach((response: any) => {
-            if (response.leaves && Array.isArray(response.leaves)) {
-              leaveItems.push(...response.leaves);
-            } else if (Array.isArray(response)) {
-              leaveItems.push(...response);
-            }
-            if (response.holidays && Array.isArray(response.holidays)) {
-              holidayItems.push(...response.holidays);
-            }
-          });
-        }
+          if (userLeavesAndHolidays && Array.isArray(userLeavesAndHolidays)) {
+            userLeavesAndHolidays.forEach((item: any) => {
+              if (item.leaves && Array.isArray(item.leaves)) {
+                leaveItems.push(...item.leaves);
+              } else if (Array.isArray(item)) {
+                leaveItems.push(...item);
+              }
+              if (item.holidays && Array.isArray(item.holidays)) {
+                holidayItems.push(...item.holidays);
+              }
+            });
+          }
+        });
 
         const uniqueLeaves = new Map<string, LeaveItem>();
         leaveItems.forEach((leave: LeaveItem) => {
@@ -889,12 +937,19 @@ function CalendarPage(): JSX.Element {
           };
         });
 
-        const { data } = await api.apiUserCalendarGetByUsersGet(year, month, userIds);
-        const calendarEvents = data.map((task: any) => {
+        const tasksById = new Map<string, any>();
+        taskResponses.forEach((response) => {
+          (response?.data ?? []).forEach((task: any) => {
+            if (task?.id == null || tasksById.has(String(task.id))) return;
+            tasksById.set(String(task.id), task);
+          });
+        });
+
+        const calendarEvents = Array.from(tasksById.values()).map((task: any) => {
           const selectedDate = new Date(task.endDate);
           selectedDate.setDate(selectedDate.getDate() + 1);
           const adjustedDate = selectedDate.toISOString();
-          var endDate = task.endDate == task.startDate ? task.endDate : adjustedDate;
+          const endDate = task.endDate == task.startDate ? task.endDate : adjustedDate;
           return {
             id: task.id,
             title: task.name,
@@ -918,28 +973,41 @@ function CalendarPage(): JSX.Element {
           };
         });
 
+        if (failedRequests.length === 0) {
+          lastFetchedKeyRef.current = rangeKey;
+        } else {
+          console.error("Some calendar months failed to load", failedRequests.map((item) => item.reason));
+        }
         setTimeout(() => {
+          if (requestId !== fetchRequestRef.current) return;
           setEvents([...calendarEvents, ...leaveEvents, ...holidayEvents]);
         }, 0);
       } catch (error) {
+        if (requestId === fetchRequestRef.current) {
+          inFlightKeyRef.current = "";
+        }
+        console.error("Failed to load calendar events", error);
       } finally {
-        dispatchBusy({ isBusy: false });
+        if (requestId === fetchRequestRef.current) {
+          inFlightKeyRef.current = "";
+          dispatchBusy({ isBusy: false });
+        }
       }
     },
-    [selectedUsers, teamUsers, dispatchBusy, setEvents]
+    [selectedUsers, teamUsers, selectedDepartment, selectedLevel, selectedFieldUsers, dispatchBusy, setEvents]
   );
 
   useEffect(() => {
-    if (selectedUsers.length > 0) {
-      const timer = setTimeout(() => {
-        let customYear = new Date(selectedEventDate.start).getFullYear();
-        let customMonth = new Date(selectedEventDate.start).getMonth() + 1;
-        fetchEvents(customYear, customMonth);
-      }, 0);
-      return () => clearTimeout(timer);
-    } else {
+    if (selectedUsers.length === 0) {
+      lastFetchedKeyRef.current = "";
+      inFlightKeyRef.current = "";
       setEvents([]);
+      return;
     }
+    const timer = setTimeout(() => {
+      void fetchEvents();
+    }, 0);
+    return () => clearTimeout(timer);
   }, [selectedUsers, fetchEvents]);
 
   const handleGetUsers = async () => {
@@ -1033,15 +1101,10 @@ function CalendarPage(): JSX.Element {
           handleWindowResize={false}
           rerenderDelay={10}
           datesSet={(dateInfo: DatesSetArg) => {
-            const currentDate = dateInfo.view.currentStart;
-            const year = currentDate.getFullYear();
-            const month = currentDate.getMonth() + 1;
-            setSelectedEventDate({
-              start: currentDate.toISOString(),
-              end: currentDate.toISOString(),
-            });
+            // The grid includes the neighboring month's days that complete a week.
+            visibleRangeRef.current = { start: dateInfo.start, end: dateInfo.end };
             if (selectedUsers.length > 0) {
-              fetchEvents(year, month);
+              void fetchEvents();
             }
           }}
         />
