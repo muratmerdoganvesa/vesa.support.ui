@@ -5191,6 +5191,12 @@ export interface CreateUserDto {
      * @type {boolean}
      * @memberof CreateUserDto
      */
+    'hasCompanyPermission'?: boolean;
+    /**
+     * 
+     * @type {boolean}
+     * @memberof CreateUserDto
+     */
     'hasOtherCompanyPermission'?: boolean;
     /**
      * 
@@ -20335,6 +20341,12 @@ export interface UpdateUserDto {
      * @type {boolean}
      * @memberof UpdateUserDto
      */
+    'hasCompanyPermission'?: boolean;
+    /**
+     * 
+     * @type {boolean}
+     * @memberof UpdateUserDto
+     */
     'hasOtherCompanyPermission'?: boolean;
     /**
      * 
@@ -21014,6 +21026,12 @@ export interface UserAppDto {
      * @memberof UserAppDto
      */
     'hasDepartmentPermission'?: boolean;
+    /**
+     * 
+     * @type {boolean}
+     * @memberof UserAppDto
+     */
+    'hasCompanyPermission'?: boolean;
     /**
      * 
      * @type {boolean}

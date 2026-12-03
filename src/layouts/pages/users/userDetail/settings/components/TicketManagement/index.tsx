@@ -141,6 +141,7 @@ function TicketManagement({ formData }: any): JSX.Element {
     workCompanyId: workCompanyIdV,
     hasTicketPermission: hasTicketPermissionV,
     hasDepartmentPermission: hasDepartmentPermissionV,
+    hasCompanyPermission: hasCompanyPermissionV,
     hasOtherCompanyPermission: hasOtherCompanyPermissionV,
     hasOtherDeptCalendarPerm: hasOtherDeptCalendarPermV,
     canEditTicket: canEditTicketV,
@@ -240,6 +241,7 @@ function TicketManagement({ formData }: any): JSX.Element {
     { id: "perm-leader",   label: "Takım Lideri mi?",                                               field: "isTeamLeader",              value: isTeamLeaderV },
     { id: "perm-kanban-admin", label: "Kanbanda Admin Yetkisi",                                     field: "isKanbanAdmin",            value: isKanbanAdminV },
     { id: "perm-effort-enter", label: "Efor İsteyebilir",                                           field: "isEffortEnter",            value: isEffortEnterV },
+    { id: "perm-own-company", label: "Şirketimdeki talepleri görebilme yetkisi",                    field: "hasCompanyPermission",      value: hasCompanyPermissionV },
   ];
 
   return (

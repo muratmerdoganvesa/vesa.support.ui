@@ -130,6 +130,7 @@ function Settings(): JSX.Element {
       workCompanyId: data.data.workCompanyId || "",
       hasTicketPermission: data.data.hasTicketPermission || false,
       hasDepartmentPermission: data.data.hasDepartmentPermission || false,
+      hasCompanyPermission: data.data.hasCompanyPermission || false,
       hasOtherCompanyPermission: data.data.hasOtherCompanyPermission || false,
       hasOtherDeptCalendarPerm: data.data.hasOtherDeptCalendarPerm || false,
       canEditTicket: data.data.canEditTicket || false,
