@@ -196,6 +196,12 @@ let form = {
       type: "checkbox",
       errorMsg: "hasDepartmentPermission",
     },
+    hasCompanyPermission: {
+      name: "hasCompanyPermission",
+      label: "Şirketimdeki talepleri görebilme yetkisi",
+      type: "checkbox",
+      errorMsg: "hasCompanyPermission",
+    },
     mainManagerUserAppId:{
       name: "mainManagerUserAppId",
       label: "Asıl Yönetici",
