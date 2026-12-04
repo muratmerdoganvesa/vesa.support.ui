@@ -131,6 +131,7 @@ function CreateTicketProject() {
     isActive: true,
     workCompany: null,
     workCompanyId: null,
+    subcontractorCompanyId: null,
     manager: null,
     managerId: null,
     userIds: null,
@@ -405,6 +406,17 @@ function CreateTicketProject() {
     });
   }, []);
 
+  const handleSubcontractorCompanyChange = (value: string) => {
+    setProjectData({
+      ...projectData,
+      subcontractorCompanyId: value || null,
+    });
+  };
+
+  const handleClearSubcontractorCompany = () => {
+    setProjectData({ ...projectData, subcontractorCompanyId: null });
+  };
+
   const handleRemoveEmployee = (userId: string) => {
     const newUsers = selectedUsers.filter((u) => u.id !== userId);
     setSelectedUsers(newUsers);
@@ -491,6 +503,38 @@ function CreateTicketProject() {
                   value={projectData?.name || ""}
                   onChange={(e) => setProjectData({ ...projectData, name: e.target.value })}
                 />
+              </div>
+
+              {/* Üstlenici firma */}
+              <div className="space-y-1.5">
+                <Label htmlFor="subcontractor-company">Üstlenici firma</Label>
+                <div className="flex items-center gap-2">
+                  <Select
+                    value={projectData.subcontractorCompanyId || undefined}
+                    onValueChange={handleSubcontractorCompanyChange}
+                  >
+                    <SelectTrigger id="subcontractor-company" className="w-full min-w-0 flex-1" aria-label="Üstlenici firma">
+                      <SelectValue placeholder="Üstlenici firma seçiniz" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {companies.map((c) => (
+                        <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {projectData.subcontractorCompanyId && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="shrink-0"
+                      aria-label="Üstlenici firmayı temizle"
+                      onClick={handleClearSubcontractorCompany}
+                    >
+                      <X className="size-4" />
+                    </Button>
+                  )}
+                </div>
               </div>
 
               {/* Müşteri */}

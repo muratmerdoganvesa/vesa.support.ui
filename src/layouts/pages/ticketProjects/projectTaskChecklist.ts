@@ -5,7 +5,15 @@ export const PROJECT_TASK_CHECKLIST_FIELDS = [
   { key: "masterDataTemplate", label: "Ana veri format müşteriye atıldı mı?" },
   { key: "authorization", label: "Yetkilendirme" },
   { key: "integration", label: "Entegrasyon çalışmaları" },
+  { key: "isSchemaMigrated", label: "Şema taşındı mı?" },
+  { key: "isMasterDataMigratedFromLegacySystem", label: "Ana veri eski sistemden mi taşındı?" },
 ] as const;
+
+/** Kanban kartında yalnızca görev modülü tek başına ECP ise gösterilir. */
+export const ECP_ONLY_CHECKLIST_KEYS = [
+  "isSchemaMigrated",
+  "isMasterDataMigratedFromLegacySystem",
+] as const satisfies readonly ProjectTaskChecklistKey[];
 
 export type ProjectTaskChecklistKey = (typeof PROJECT_TASK_CHECKLIST_FIELDS)[number]["key"];
 
@@ -23,6 +31,8 @@ const CHECKLIST_PASCAL_KEYS: Record<ProjectTaskChecklistKey, string> = {
   masterDataTemplate: "MasterDataTemplate",
   authorization: "Authorization",
   integration: "Integration",
+  isSchemaMigrated: "IsSchemaMigrated",
+  isMasterDataMigratedFromLegacySystem: "IsMasterDataMigratedFromLegacySystem",
 };
 
 export const emptyProjectTaskChecklist = (): ProjectTaskChecklist => ({
@@ -32,7 +42,23 @@ export const emptyProjectTaskChecklist = (): ProjectTaskChecklist => ({
   masterDataTemplate: null,
   authorization: null,
   integration: null,
+  isSchemaMigrated: null,
+  isMasterDataMigratedFromLegacySystem: null,
 });
+
+export const isEcpOnlyChecklistField = (key: ProjectTaskChecklistKey): boolean =>
+  (ECP_ONLY_CHECKLIST_KEYS as readonly string[]).includes(key);
+
+/** Görevde seçili modül listesi yalnızca ECP ise true. */
+export const isOnlyEcpModuleSelection = (
+  modules: readonly string[] | null | undefined,
+): boolean => {
+  const names = (modules ?? []).map((name) => name.trim()).filter(Boolean);
+  return (
+    names.length === 1 &&
+    names[0].localeCompare("ECP", "tr", { sensitivity: "base" }) === 0
+  );
+};
 
 export const parseProjectTaskChecklistStatus = (
   raw: unknown,

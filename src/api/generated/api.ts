@@ -13610,6 +13610,8 @@ export interface ProjectKalemStatisticsDto {
     'masterDataTemplate'?: ProjectTaskStatus;
     'authorization'?: ProjectTaskStatus;
     'integration'?: ProjectTaskStatus;
+    'isSchemaMigrated'?: ProjectTaskStatus;
+    'isMasterDataMigratedFromLegacySystem'?: ProjectTaskStatus;
     'liveDate'?: string | null;
 }
 
@@ -13766,6 +13768,8 @@ export interface ProjectTasksInsertDto {
     'masterDataTemplate'?: ProjectTaskStatus;
     'authorization'?: ProjectTaskStatus;
     'integration'?: ProjectTaskStatus;
+    'isSchemaMigrated'?: ProjectTaskStatus;
+    'isMasterDataMigratedFromLegacySystem'?: ProjectTaskStatus;
     'liveDate'?: string | null;
 }
 
@@ -13884,6 +13888,8 @@ export interface ProjectTasksListDto {
     'masterDataTemplate'?: ProjectTaskStatus;
     'authorization'?: ProjectTaskStatus;
     'integration'?: ProjectTaskStatus;
+    'isSchemaMigrated'?: ProjectTaskStatus;
+    'isMasterDataMigratedFromLegacySystem'?: ProjectTaskStatus;
     'liveDate'?: string | null;
 }
 
@@ -13996,6 +14002,8 @@ export interface ProjectTasksUpdateDto {
     'masterDataTemplate'?: ProjectTaskStatus;
     'authorization'?: ProjectTaskStatus;
     'integration'?: ProjectTaskStatus;
+    'isSchemaMigrated'?: ProjectTaskStatus;
+    'isMasterDataMigratedFromLegacySystem'?: ProjectTaskStatus;
     'liveDate'?: string | null;
 }
 
@@ -17604,6 +17612,12 @@ export interface TicketProjectsInsertDto {
      * @type {string}
      * @memberof TicketProjectsInsertDto
      */
+    'subcontractorCompanyId'?: string | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof TicketProjectsInsertDto
+     */
     'managerId'?: string | null;
     /**
      * 
@@ -17752,6 +17766,12 @@ export interface TicketProjectsListDto {
      * @memberof TicketProjectsListDto
      */
     'workCompany'?: WorkCompany;
+    /**
+     * 
+     * @type {string}
+     * @memberof TicketProjectsListDto
+     */
+    'subcontractorCompanyId'?: string | null;
     /**
      * 
      * @type {string}
@@ -17929,6 +17949,12 @@ export interface TicketProjectsUpdateDto {
      * @memberof TicketProjectsUpdateDto
      */
     'workCompanyId'?: string | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof TicketProjectsUpdateDto
+     */
+    'subcontractorCompanyId'?: string | null;
     /**
      * 
      * @type {string}

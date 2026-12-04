@@ -22,6 +22,8 @@ const kalemItem: StatsBoardItem = {
     masterDataTemplate: 1,
     authorization: 3,
     integration: null,
+    isSchemaMigrated: 4,
+    isMasterDataMigratedFromLegacySystem: null,
   },
 };
 
@@ -104,6 +106,41 @@ describe("ProjectStatsKanbanCard checklist", () => {
     expect(screen.getByText("Müşteride Devam Ediyor")).toBeInTheDocument();
     expect(screen.getByText("Entegrasyon çalışmaları")).toBeInTheDocument();
     expect(screen.getAllByText("Seçilmedi")).toHaveLength(2);
+    expect(screen.queryByText("Şema taşındı mı?")).not.toBeInTheDocument();
+    expect(screen.queryByText("Ana veri eski sistemden mi taşındı?")).not.toBeInTheDocument();
+  });
+
+  it("shows schema and legacy master data answers under integration when only ECP is selected", () => {
+    render(
+      <ProjectStatsKanbanCard
+        item={{ ...kalemItem, modules: ["ECP"] }}
+        cardBorderClass="border-l-slate-400"
+        isExpanded
+        onToggleExpand={vi.fn()}
+      />,
+    );
+
+    const integration = screen.getByText("Entegrasyon çalışmaları");
+    const schema = screen.getByText("Şema taşındı mı?");
+    const legacy = screen.getByText("Ana veri eski sistemden mi taşındı?");
+    expect(integration.compareDocumentPosition(schema) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(schema.compareDocumentPosition(legacy) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getAllByText("Tamamlandı")).toHaveLength(2);
+    expect(screen.getAllByText("Seçilmedi")).toHaveLength(3);
+  });
+
+  it("hides schema and legacy master data answers when ECP is not the only module", () => {
+    render(
+      <ProjectStatsKanbanCard
+        item={{ ...kalemItem, modules: ["ECP", "ONB"] }}
+        cardBorderClass="border-l-slate-400"
+        isExpanded
+        onToggleExpand={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByText("Şema taşındı mı?")).not.toBeInTheDocument();
+    expect(screen.queryByText("Ana veri eski sistemden mi taşındı?")).not.toBeInTheDocument();
   });
 
   it("does not show task questions on a project card that has no kalem", () => {
