@@ -1,7 +1,7 @@
-﻿import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { ArrowRight, ChevronDown, X } from "lucide-react";
+import { ArrowRight, ChevronDown, FileSpreadsheet, FileUp, X } from "lucide-react";
 
 import {
   UserApi,
@@ -35,6 +35,13 @@ import {
   type TicketSubProjectDraftPayload,
 } from "layouts/pages/ticketProjects/api/ticketSubProjectsApi";
 import { type EffortSummary } from "layouts/pages/ticketProjects/utils/effortDays";
+import { downloadProjectImportTemplate } from "layouts/pages/ticketProjects/excel/downloadProjectImportTemplate";
+import {
+  isProjectImportTemplateFile,
+  readProjectImportError,
+  uploadProjectImportTemplate,
+} from "layouts/pages/ticketProjects/excel/uploadProjectImportTemplate";
+import { axiosInstance } from "utils/axiosInstance";
 
 import { Button } from "components/ui/button";
 import { Input } from "components/ui/input";
@@ -118,6 +125,8 @@ function CreateTicketProject() {
   const searchRequestIdRef = useRef(0);
   const searchTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const effortSummaryRef = useRef<EffortSummary>({ totalDays: 0, hasAnyEffort: false });
+  const excelInputRef = useRef<HTMLInputElement>(null);
+  const [isSystemAdmin, setIsSystemAdmin] = useState(false);
 
   // Popover open states
   const [managerOpen, setManagerOpen] = useState(false);
@@ -312,6 +321,25 @@ function CreateTicketProject() {
   }, []);
 
   useEffect(() => {
+    if (id) return undefined;
+
+    let cancelled = false;
+    const loadSystemAdmin = async () => {
+      try {
+        const response = await axiosInstance.get<boolean>("/api/User/checkIsSystemAdmin");
+        if (!cancelled) setIsSystemAdmin(response.data === true);
+      } catch {
+        if (!cancelled) setIsSystemAdmin(false);
+      }
+    };
+
+    void loadSystemAdmin();
+    return () => {
+      cancelled = true;
+    };
+  }, [id]);
+
+  useEffect(() => {
     if (id && companies.length > 0) fetchProjectData();
   }, [id, companies]);
 
@@ -354,6 +382,7 @@ function CreateTicketProject() {
             moduleIds: item.moduleIds,
             effortDuration: item.effortDuration,
             projectSubSupportType: resolveSubProjectSupportType(item.projectSubSupportType),
+            hasVesaconsUsers: Boolean(item.hasVesaconsUsers),
           });
         }
       }
@@ -417,6 +446,51 @@ function CreateTicketProject() {
     setProjectData({ ...projectData, subcontractorCompanyId: null });
   };
 
+  const handleDownloadProjectExcelTemplate = async () => {
+    try {
+      dispatchBusy({ isBusy: true });
+      await downloadProjectImportTemplate();
+    } catch {
+      dispatchAlert({ message: "Örnek Excel oluşturulurken hata oluştu.", type: "Error" });
+    } finally {
+      dispatchBusy({ isBusy: false });
+    }
+  };
+
+  const handlePickProjectExcel = () => {
+    excelInputRef.current?.click();
+  };
+
+  const handleUploadProjectExcel = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+
+    if (!isProjectImportTemplateFile(file.name)) {
+      dispatchAlert({
+        message: "Yalnızca indirilen Proje-Olusturma-Ornek.xlsx dosyası yüklenebilir.",
+        type: "Error",
+      });
+      return;
+    }
+
+    try {
+      dispatchBusy({ isBusy: true });
+      const result = await uploadProjectImportTemplate(file);
+      const projectCount = result.createdProjectCount;
+      const subProjectCount = result.createdSubProjectCount;
+      dispatchAlert({
+        message: `${projectCount} proje ve ${subProjectCount} alt proje Excel'den eklendi.`,
+        type: "Success",
+      });
+      navigate("/ticketProjects");
+    } catch (error) {
+      dispatchAlert({ message: readProjectImportError(error), type: "Error" });
+    } finally {
+      dispatchBusy({ isBusy: false });
+    }
+  };
+
   const handleRemoveEmployee = (userId: string) => {
     const newUsers = selectedUsers.filter((u) => u.id !== userId);
     setSelectedUsers(newUsers);
@@ -444,9 +518,45 @@ function CreateTicketProject() {
         <div className="p-6">
 
           {/* ── Header ──────────────────────────────────────────────── */}
-          <h4 className="mb-6 text-2xl font-bold text-foreground">
-            {id ? "Proje Düzenle" : "Proje Oluştur"}
-          </h4>
+          <div className="mb-6 flex items-center justify-between gap-4">
+            <h4 className="text-2xl font-bold text-foreground">
+              {id ? "Proje Düzenle" : "Proje Oluştur"}
+            </h4>
+            {!id && (
+              <div className="flex items-center gap-2">
+                {isSystemAdmin && (
+                  <>
+                    <input
+                      ref={excelInputRef}
+                      type="file"
+                      accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                      className="hidden"
+                      aria-label="Proje Excel dosyası seç"
+                      onChange={handleUploadProjectExcel}
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={handlePickProjectExcel}
+                      aria-label="Excel yükle"
+                    >
+                      <FileUp className="size-4" />
+                      Excel Yükle
+                    </Button>
+                  </>
+                )}
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={handleDownloadProjectExcelTemplate}
+                  aria-label="Örnek Excel indir"
+                >
+                  <FileSpreadsheet className="size-4" />
+                  Excel Doldur
+                </Button>
+              </div>
+            )}
+          </div>
 
           <div className="mb-6 space-y-2">
             <Label id="project-support-type-label">Proje Tipi</Label>

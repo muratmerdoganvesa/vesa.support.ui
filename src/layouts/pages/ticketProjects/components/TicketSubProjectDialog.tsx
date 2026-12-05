@@ -36,6 +36,7 @@ type TicketSubProjectFormValues = {
   moduleIds: string[];
   effortDuration: number | null;
   projectSubSupportType: ProjectSupportTypes;
+  hasVesaconsUsers: boolean;
 };
 
 type TicketSubProjectDialogProps = {
@@ -58,6 +59,7 @@ const emptyForm = (supportType?: ProjectSupportTypes | null): TicketSubProjectFo
   moduleIds: [],
   effortDuration: null,
   projectSubSupportType: resolveSubProjectSupportType(supportType),
+  hasVesaconsUsers: false,
 });
 
 const TicketSubProjectDialog = ({
@@ -105,6 +107,7 @@ const TicketSubProjectDialog = ({
         moduleIds,
         effortDuration: editingItem.effortDuration,
         projectSubSupportType: resolveSubProjectSupportType(editingItem.projectSubSupportType),
+        hasVesaconsUsers: Boolean(editingItem.hasVesaconsUsers),
       });
     } else {
       setValues(emptyForm(defaultSupportType));
@@ -453,6 +456,52 @@ const TicketSubProjectDialog = ({
                 </Command>
               </PopoverContent>
             </Popover>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label id="sub-project-vesacons-label">
+              Kullanıcı adında vesacons geçen giriş yapmış kullanıcı bu alt projeyi görsün
+            </Label>
+            <p className="text-xs text-muted-foreground">
+              Evet ise bu alt proje, bağlı proje ve müşteri aktivite girişinde listelenir. Hayır ise yalnızca alt projeye eklenen çalışanlar görür.
+            </p>
+            <RadioGroup
+              value={values.hasVesaconsUsers ? "true" : "false"}
+              onValueChange={(value) =>
+                setValues((prev) => ({
+                  ...prev,
+                  hasVesaconsUsers: value === "true",
+                }))
+              }
+              className="flex flex-wrap gap-2"
+              aria-labelledby="sub-project-vesacons-label"
+            >
+              {[
+                { value: "true", label: "Evet" },
+                { value: "false", label: "Hayır" },
+              ].map((option) => {
+                const isSelected = (values.hasVesaconsUsers ? "true" : "false") === option.value;
+                return (
+                  <label
+                    key={option.value}
+                    htmlFor={`sub-project-vesacons-${option.value}`}
+                    className={cn(
+                      "inline-flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium transition-colors",
+                      isSelected
+                        ? "border-primary bg-primary/10 text-primary"
+                        : "border-input bg-transparent text-foreground hover:bg-muted/50",
+                    )}
+                  >
+                    <RadioGroupItem
+                      value={option.value}
+                      id={`sub-project-vesacons-${option.value}`}
+                      aria-label={option.label}
+                    />
+                    {option.label}
+                  </label>
+                );
+              })}
+            </RadioGroup>
           </div>
 
           <div className="space-y-1.5">
