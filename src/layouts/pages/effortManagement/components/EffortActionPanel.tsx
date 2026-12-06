@@ -54,15 +54,13 @@ const ChoiceGroup = <T extends string>({
   options,
   value,
   onChange,
-  columns = 1,
 }: {
   label: string;
   options: ChoiceOption<T>[];
   value: T;
   onChange: (value: T) => void;
-  columns?: 1 | 2;
 }) => (
-  <div role="radiogroup" aria-label={label} className={cn("grid gap-2", columns === 2 && "grid-cols-2")}>
+  <div role="radiogroup" aria-label={label} className="grid gap-2">
     {options.map((option) => {
       const isSelected = option.value === value;
       return (
@@ -300,7 +298,6 @@ const EffortActionPanel = ({
         </p>
         <ChoiceGroup
           label="Efor kararı"
-          columns={2}
           value={customerDecision}
           onChange={handleCustomerDecisionChange}
           options={[
@@ -361,7 +358,7 @@ const EffortActionPanel = ({
         />
 
         {activeChoice === "mail" && (
-          <ol className="flex flex-col gap-2.5 rounded-xl bg-slate-50 p-3">
+          <ol className="m-0 flex list-none flex-col gap-2.5 rounded-xl bg-slate-50 p-3">
             <li className="flex flex-col gap-1.5">
               <span className="text-xs font-semibold text-slate-500">Adım 1 · Şablonu kopyalayın</span>
               <Button

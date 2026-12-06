@@ -546,7 +546,7 @@ const EffortManagementPage = () => {
                           onKeyDown={(event) => handleRowKeyDown(event, row.id)}
                           className="cursor-pointer border-slate-100 transition-colors hover:bg-[#3e5d8f]/[0.03] focus-visible:bg-[#3e5d8f]/[0.05] focus-visible:outline-none"
                         >
-                          <TableCell className="max-w-[360px] whitespace-normal px-4 py-3">
+                          <TableCell className="min-w-[200px] max-w-[360px] whitespace-normal px-4 py-3">
                             <p className="text-xs font-semibold tabular-nums text-slate-400">
                               #{row.ticketNumber ?? "—"}
                             </p>

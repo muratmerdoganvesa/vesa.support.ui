@@ -50,7 +50,7 @@ const EffortItemsSection = ({ efforts, canViewActualHours, isReturned }: EffortI
       }
       bodyClassName="p-0"
     >
-      <ul className="flex flex-col divide-y divide-slate-100 md:hidden">
+      <ul className="m-0 flex list-none flex-col divide-y divide-slate-100 p-0 md:hidden">
         {items.map((effort) => (
           <li key={effort.id} className="flex flex-col gap-2 px-4 py-3">
             <div className="flex items-start justify-between gap-3">

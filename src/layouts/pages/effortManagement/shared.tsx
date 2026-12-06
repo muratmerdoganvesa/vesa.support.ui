@@ -133,7 +133,7 @@ export const EffortStageProgress = ({
   }
 
   return (
-    <ol className="grid grid-cols-2 gap-3 sm:grid-cols-4" aria-label="Efor onay süreci">
+    <ol className="m-0 grid list-none grid-cols-2 gap-3 p-0 sm:grid-cols-4" aria-label="Efor onay süreci">
       {EFFORT_STAGES.map((stage, index) => {
         const isCurrent = index === activeIndex;
         return (

@@ -185,7 +185,7 @@ const MailDecisionPage = () => {
 
               {preview && (
                 <>
-                  <div className="flex flex-wrap items-end gap-8">
+                  <div className="flex flex-wrap items-start gap-8">
                     <div>
                       <p className="text-xs font-medium text-slate-500">Toplam efor</p>
                       <p className="text-3xl font-bold tabular-nums tracking-tight text-[#3e5d8f]">

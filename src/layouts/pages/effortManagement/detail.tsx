@@ -431,7 +431,7 @@ const EffortManagementDetailPage = () => {
                     {comments.length === 0 ? (
                       <p className="px-5 py-4 text-sm text-slate-400">Bu talebe ait yorum yok.</p>
                     ) : (
-                      <ol className="flex max-h-[32rem] flex-col divide-y divide-slate-100 overflow-auto">
+                      <ol className="m-0 flex max-h-[32rem] list-none flex-col divide-y divide-slate-100 overflow-auto p-0">
                         {comments.map((comment) => (
                           <li key={comment.id} className="px-5 py-3.5">
                             <div className="flex flex-wrap items-center justify-between gap-2">
