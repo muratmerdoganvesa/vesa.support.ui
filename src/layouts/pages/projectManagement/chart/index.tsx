@@ -1230,7 +1230,9 @@ type ProjectTaskChecklistKey =
   | "uatTestScenarios"
   | "masterDataTemplate"
   | "authorization"
-  | "integration";
+  | "integration"
+  | "isSchemaMigrated"
+  | "isMasterDataMigratedFromLegacySystem";
 
 type ProjectTaskChecklist = Record<ProjectTaskChecklistKey, number | null>;
 
@@ -1241,6 +1243,8 @@ const PROJECT_TASK_CHECKLIST_FIELDS: { key: ProjectTaskChecklistKey; label: stri
   { key: "masterDataTemplate", label: "Ana veri format müşteriye atıldı mı?" },
   { key: "authorization", label: "Yetkilendirme" },
   { key: "integration", label: "Entegrasyon çalışmaları" },
+  { key: "isSchemaMigrated", label: "Şema taşındı mı?" },
+  { key: "isMasterDataMigratedFromLegacySystem", label: "Ana veri eski sistemden mi taşındı?" },
 ];
 
 const PROJECT_TASK_STATUS_OPTIONS: { label: string; value: string }[] = [

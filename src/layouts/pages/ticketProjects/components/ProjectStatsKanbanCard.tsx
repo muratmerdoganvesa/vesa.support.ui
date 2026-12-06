@@ -16,6 +16,8 @@ import {
 import {
   getProjectTaskStatusClass,
   getProjectTaskStatusLabel,
+  isEcpOnlyChecklistField,
+  isOnlyEcpModuleSelection,
   PROJECT_TASK_CHECKLIST_FIELDS,
 } from "layouts/pages/ticketProjects/projectTaskChecklist";
 import type { StatsBoardItem } from "layouts/pages/ticketProjects/types";
@@ -129,6 +131,10 @@ const ProjectStatsKanbanCard = ({
   const { projectPath, stepName } = buildProjectTitleParts(item);
   const moduleNames = (item.modules ?? []).map((m) => String(m).trim()).filter(Boolean);
   const moduleLabel = moduleNames.join(", ");
+  const showEcpOnlyQuestions = isOnlyEcpModuleSelection(moduleNames);
+  const visibleChecklistFields = PROJECT_TASK_CHECKLIST_FIELDS.filter(
+    (field) => !isEcpOnlyChecklistField(field.key) || showEcpOnlyQuestions,
+  );
   const hasModules = moduleNames.length > 0;
   const liveDateLabel = item.liveDate
     ? formatDate(item.liveDate)
@@ -289,7 +295,7 @@ const ProjectStatsKanbanCard = ({
               className="space-y-2.5 rounded-md border border-slate-200 bg-slate-50 px-2 py-2 dark:border-border dark:bg-muted/40"
               aria-label="Görev durum soruları"
             >
-              {PROJECT_TASK_CHECKLIST_FIELDS.map((field) => {
+              {visibleChecklistFields.map((field) => {
                 const answer = item.taskChecklist?.[field.key] ?? null;
                 return (
                   <div key={field.key} className="space-y-1">

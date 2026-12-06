@@ -13,6 +13,8 @@ export type TicketSubProjectDto = {
   /** Alt proje eforu, gün cinsinden. */
   effortDuration: number | null;
   projectSubSupportType: ProjectSupportTypes;
+  /** Kullanıcı adında vesacons geçen giriş yapmış kullanıcı bu alt projeyi görür. */
+  hasVesaconsUsers: boolean;
   createdDate?: string | null;
 };
 
@@ -23,9 +25,13 @@ export type TicketSubProjectPayload = {
   moduleIds: string[];
   effortDuration: number | null;
   projectSubSupportType: ProjectSupportTypes;
+  hasVesaconsUsers: boolean;
 };
 
 export type TicketSubProjectDraftPayload = Omit<TicketSubProjectPayload, "ticketProjectId">;
+
+const toBool = (value: unknown): boolean =>
+  value === true || value === 1 || value === "1" || value === "true" || value === "True";
 
 const toStringList = (value: unknown): string[] => {
   if (!Array.isArray(value)) return [];
@@ -59,6 +65,7 @@ export const normalizeTicketSubProject = (item: Record<string, unknown>): Ticket
     modules,
     effortDuration: Number.isFinite(effortDuration) ? effortDuration : null,
     projectSubSupportType: toSupportType(item.projectSubSupportType ?? item.ProjectSubSupportType),
+    hasVesaconsUsers: toBool(item.hasVesaconsUsers ?? item.HasVesaconsUsers),
     createdDate: (item.createdDate ?? item.CreatedDate) as string | null | undefined,
   };
 };
