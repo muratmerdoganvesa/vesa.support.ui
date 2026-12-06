@@ -59,6 +59,7 @@ const toDraftPayload = (item: TicketSubProjectDto): TicketSubProjectDraftPayload
   moduleIds: item.moduleIds,
   effortDuration: item.effortDuration,
   projectSubSupportType: item.projectSubSupportType,
+  hasVesaconsUsers: Boolean(item.hasVesaconsUsers),
 });
 
 const TicketSubProjectsSection = ({
@@ -115,6 +116,7 @@ const TicketSubProjectsSection = ({
     modules: modules.filter((mod) => Boolean(mod.id) && values.moduleIds.includes(mod.id as string)),
     effortDuration: values.effortDuration,
     projectSubSupportType: resolveSubProjectSupportType(values.projectSubSupportType),
+    hasVesaconsUsers: Boolean(values.hasVesaconsUsers),
   });
 
   const handleOpenCreate = () => {
@@ -151,6 +153,7 @@ const TicketSubProjectsSection = ({
       moduleIds: values.moduleIds,
       effortDuration: values.effortDuration,
       projectSubSupportType: resolveSubProjectSupportType(values.projectSubSupportType),
+      hasVesaconsUsers: Boolean(values.hasVesaconsUsers),
     };
 
     try {
@@ -249,6 +252,7 @@ const TicketSubProjectsSection = ({
               <TableHead>Tip</TableHead>
               <TableHead>Çalışanlar</TableHead>
               <TableHead>Modüller</TableHead>
+              <TableHead>Vesacons görsün</TableHead>
               <TableHead className="text-right">Efor (gün)</TableHead>
               <TableHead className="w-20 text-right">İşlem</TableHead>
             </TableRow>
@@ -256,7 +260,7 @@ const TicketSubProjectsSection = ({
           <TableBody>
             {visibleItems.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={6} className="h-16 text-center text-muted-foreground">
+                <TableCell colSpan={7} className="h-16 text-center text-muted-foreground">
                   Henüz alt proje yok.
                 </TableCell>
               </TableRow>
@@ -289,6 +293,9 @@ const TicketSubProjectsSection = ({
                     </TableCell>
                     <TableCell className="max-w-40 whitespace-normal text-muted-foreground">
                       {moduleNames || "-"}
+                    </TableCell>
+                    <TableCell className="whitespace-normal text-muted-foreground">
+                      {item.hasVesaconsUsers ? "Evet" : "Hayır"}
                     </TableCell>
                     <TableCell className="text-right tabular-nums">
                       {formatEffort(item.effortDuration)}
@@ -323,7 +330,7 @@ const TicketSubProjectsSection = ({
           {visibleItems.length > 0 && (
             <TableFooter>
               <TableRow>
-                <TableCell colSpan={4} className="font-medium">
+                <TableCell colSpan={5} className="font-medium">
                   Toplam
                 </TableCell>
                 <TableCell className="text-right tabular-nums font-medium">
