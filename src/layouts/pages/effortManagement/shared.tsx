@@ -48,12 +48,14 @@ export const EffortStatusBadge = ({
 }: {
   status?: number | null;
   label?: string | null;
-  size?: "default" | "lg";
+  size?: "sm" | "default" | "lg";
 }) => (
   <span
     className={cn(
       "inline-flex items-center rounded-full font-semibold ring-1 ring-inset",
-      size === "lg" ? "px-3 py-1.5 text-xs" : "px-2.5 py-1 text-[11px]",
+      size === "lg" && "px-3 py-1.5 text-xs",
+      size === "default" && "px-2.5 py-1 text-[11px]",
+      size === "sm" && "px-1.5 py-0 text-[10px] leading-5",
       effortStatusClassName(status)
     )}
   >

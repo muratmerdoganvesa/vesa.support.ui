@@ -44,6 +44,7 @@ import {
   effortFieldClass,
   effortPrimaryButtonClass,
   formatDateTime,
+  formatManDays,
 } from "./shared";
 import { TicketEffortStatus } from "./types";
 import type { TicketEffortManagementCustomerOptionDto, TicketEffortManagementListItemDto } from "./types";
@@ -87,28 +88,41 @@ const Pagination = ({
   currentPage,
   onPageChange,
   totalCount,
+  totalManDays,
 }: {
   pageCount: number;
   currentPage: number;
   onPageChange: (page: number) => void;
   totalCount: number;
+  totalManDays: string;
 }) => {
-  if (pageCount <= 1) {
-    return (
-      <p className="text-xs text-slate-500">
-        <span className="font-medium text-slate-700">{totalCount}</span> kayıt
-      </p>
-    );
-  }
+  const summary = (
+    <p className="text-xs text-slate-500">
+      {pageCount <= 1 ? (
+        <>
+          <span className="font-medium text-slate-700">{totalCount}</span> kayıt
+        </>
+      ) : (
+        <>
+          <span className="font-medium text-slate-700">
+            {currentPage * PAGE_SIZE + 1}–{Math.min((currentPage + 1) * PAGE_SIZE, totalCount)}
+          </span>{" "}
+          / {totalCount} kayıt
+        </>
+      )}
+      <span className="mx-2 text-slate-300">·</span>
+      Adam gün toplamı{" "}
+      <span className="font-semibold tabular-nums text-slate-800">{totalManDays}</span>
+    </p>
+  );
 
-  const from = currentPage * PAGE_SIZE + 1;
-  const to = Math.min((currentPage + 1) * PAGE_SIZE, totalCount);
+  if (pageCount <= 1) {
+    return summary;
+  }
 
   return (
     <div className="flex items-center justify-between gap-4 flex-wrap">
-      <p className="text-xs text-slate-500">
-        <span className="font-medium text-slate-700">{from}–{to}</span> / {totalCount} kayıt
-      </p>
+      {summary}
       <div className="flex items-center gap-1">
         <button
           type="button"
@@ -159,7 +173,7 @@ const TableSkeleton = ({ columns }: { columns: number }) => (
     {Array.from({ length: 6 }).map((_, rowIndex) => (
       <TableRow key={rowIndex} className="border-slate-100 hover:bg-transparent">
         {Array.from({ length: columns }).map((__, colIndex) => (
-          <TableCell key={colIndex} className="px-4 py-3.5">
+          <TableCell key={colIndex} className="px-3 py-1">
             <Skeleton className="h-4 w-full max-w-[140px] rounded" />
           </TableCell>
         ))}
@@ -177,6 +191,7 @@ const EffortManagementPage = () => {
   const [rows, setRows] = useState<TicketEffortManagementListItemDto[]>([]);
   const [canViewAllRecords, setCanViewAllRecords] = useState(true);
   const [totalCount, setTotalCount] = useState(0);
+  const [totalInvoiceHours, setTotalInvoiceHours] = useState<number | null>(null);
   const [statusSummary, setStatusSummary] = useState<StatusSummary>({
     waiting: 0,
     approved: 0,
@@ -235,10 +250,12 @@ const EffortManagementPage = () => {
         setRows(list.items ?? []);
         setCanViewAllRecords(list.canViewAllRecords !== false);
         setTotalCount(list.count ?? 0);
+        setTotalInvoiceHours(list.totalInvoiceHours ?? null);
       } catch (loadError) {
         setRows([]);
         setCanViewAllRecords(true);
         setTotalCount(0);
+        setTotalInvoiceHours(null);
         setError(readEffortApiError(loadError));
       } finally {
         setLoading(false);
@@ -272,7 +289,8 @@ const EffortManagementPage = () => {
   };
 
   const pageCount = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
-  const columnCount = canViewAllRecords ? 7 : 6;
+  const columnCount = canViewAllRecords ? 8 : 7;
+  const totalManDaysLabel = loading ? "—" : formatManDays(totalInvoiceHours);
 
   const activeFilterChips = useMemo(() => {
     const chips: { key: string; label: string; onClear: () => void }[] = [];
@@ -515,7 +533,7 @@ const EffortManagementPage = () => {
                 <TableHeader>
                   <TableRow className="border-slate-100 bg-slate-50/70 hover:bg-slate-50/70">
                     {Array.from({ length: columnCount }).map((_, index) => (
-                      <TableHead key={index} className="px-4 py-3">
+                      <TableHead key={index} className="h-7 px-3 py-1">
                         <Skeleton className="h-3 w-20 rounded" />
                       </TableHead>
                     ))}
@@ -540,27 +558,30 @@ const EffortManagementPage = () => {
                 <Table>
                   <TableHeader>
                     <TableRow className="border-slate-100 bg-slate-50/70 hover:bg-slate-50/70">
-                      <TableHead className="px-4 py-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                      <TableHead className="h-7 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                         Talep no
                       </TableHead>
-                      <TableHead className="px-4 py-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                      <TableHead className="h-7 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                         Başlık
                       </TableHead>
-                      <TableHead className="px-4 py-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                      <TableHead className="h-7 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                         Müşteri
                       </TableHead>
-                      <TableHead className="hidden px-4 py-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 lg:table-cell">
+                      <TableHead className="hidden h-7 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500 lg:table-cell">
                         Departman yöneticisi
                       </TableHead>
-                      <TableHead className="hidden px-4 py-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 md:table-cell">
+                      <TableHead className="hidden h-7 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500 md:table-cell">
                         Gönderim
                       </TableHead>
                       {canViewAllRecords && (
-                        <TableHead className="hidden px-4 py-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 xl:table-cell">
+                        <TableHead className="hidden h-7 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500 xl:table-cell">
                           Müşteri onayı
                         </TableHead>
                       )}
-                      <TableHead className="px-4 py-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                      <TableHead className="h-7 px-3 py-1 text-right text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                        Adam gün
+                      </TableHead>
+                      <TableHead className="h-7 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                         Durum
                       </TableHead>
                     </TableRow>
@@ -581,20 +602,15 @@ const EffortManagementPage = () => {
                         }}
                         className="cursor-pointer border-slate-100 transition-colors duration-150 hover:bg-[#3e5d8f]/[0.03] focus-visible:bg-[#3e5d8f]/[0.05] focus-visible:outline-none"
                       >
-                        <TableCell className="px-4 py-3.5">
-                          <span className="inline-flex rounded-lg bg-slate-100 px-2 py-0.5 font-mono text-xs font-semibold text-slate-700">
+                        <TableCell className="px-3 py-1">
+                          <span className="inline-flex rounded bg-slate-100 px-1.5 py-0 font-mono text-[11px] font-semibold leading-5 text-slate-700">
                             {row.ticketNumber ?? "—"}
                           </span>
                         </TableCell>
-                        <TableCell className="max-w-[280px] px-4 py-3.5">
+                        <TableCell className="max-w-[280px] px-3 py-1">
                           <Tooltip>
                             <TooltipTrigger asChild>
-                              <div className="min-w-0">
-                                <p className="truncate text-sm font-medium text-slate-800">{row.title || "—"}</p>
-                                {row.departmentName && (
-                                  <p className="truncate text-xs text-slate-400">{row.departmentName}</p>
-                                )}
-                              </div>
+                              <p className="truncate text-xs font-medium leading-5 text-slate-800">{row.title || "—"}</p>
                             </TooltipTrigger>
                             <TooltipContent side="bottom" className="max-w-xs">
                               <p className="font-medium">{row.title || "—"}</p>
@@ -602,25 +618,34 @@ const EffortManagementPage = () => {
                             </TooltipContent>
                           </Tooltip>
                         </TableCell>
-                        <TableCell className="px-4 py-3.5 text-sm text-slate-600">
-                          <span className="line-clamp-2">{row.customerName || "—"}</span>
+                        <TableCell className="max-w-[180px] px-3 py-1 text-xs leading-5 text-slate-600">
+                          <span className="block truncate">{row.customerName || "—"}</span>
                         </TableCell>
-                        <TableCell className="hidden px-4 py-3.5 text-sm text-slate-600 lg:table-cell">
-                          {row.departmentManagerName || row.sentByUserName || "—"}
+                        <TableCell className="hidden max-w-[160px] px-3 py-1 text-xs leading-5 text-slate-600 lg:table-cell">
+                          <span className="block truncate">{row.departmentManagerName || row.sentByUserName || "—"}</span>
                         </TableCell>
-                        <TableCell className="hidden px-4 py-3.5 text-sm text-slate-600 md:table-cell">
+                        <TableCell className="hidden whitespace-nowrap px-3 py-1 text-xs leading-5 text-slate-600 md:table-cell">
                           {formatDateTime(row.sentAt)}
                         </TableCell>
                         {canViewAllRecords && (
-                          <TableCell className="hidden px-4 py-3.5 text-sm text-slate-600 xl:table-cell">
-                            <p className="truncate">{row.customerApprovedByUserName || "—"}</p>
-                            {row.status === TicketEffortStatus.CustomerApproved && row.customerApprovedAt && (
-                              <p className="text-xs text-slate-400">{formatDateTime(row.customerApprovedAt)}</p>
-                            )}
+                          <TableCell className="hidden max-w-[160px] px-3 py-1 text-xs leading-5 text-slate-600 xl:table-cell">
+                            <span
+                              className="block truncate"
+                              title={
+                                row.status === TicketEffortStatus.CustomerApproved && row.customerApprovedAt
+                                  ? formatDateTime(row.customerApprovedAt)
+                                  : undefined
+                              }
+                            >
+                              {row.customerApprovedByUserName || "—"}
+                            </span>
                           </TableCell>
                         )}
-                        <TableCell className="px-4 py-3.5">
-                          <EffortStatusBadge status={row.status} label={row.statusText} />
+                        <TableCell className="px-3 py-1 text-right text-xs font-semibold tabular-nums leading-5 text-slate-800">
+                          {formatManDays(row.totalInvoiceHours)}
+                        </TableCell>
+                        <TableCell className="px-3 py-1">
+                          <EffortStatusBadge status={row.status} label={row.statusText} size="sm" />
                         </TableCell>
                       </TableRow>
                     ))}
@@ -636,6 +661,7 @@ const EffortManagementPage = () => {
               currentPage={page}
               onPageChange={setPage}
               totalCount={totalCount}
+              totalManDays={totalManDaysLabel}
             />
           </div>
         </EffortSectionCard>
