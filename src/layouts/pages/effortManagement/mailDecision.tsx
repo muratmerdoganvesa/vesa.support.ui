@@ -1,16 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import { CheckCircle2, Loader2, XCircle } from "lucide-react";
+import logo from "assets/images/vesapng.png";
 import { Button } from "components/ui/button";
+import { Skeleton } from "components/ui/skeleton";
 import { Textarea } from "components/ui/textarea";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "components/ui/table";
+import { cn } from "lib/utils";
 import {
   decideCustomerApprovalByMail,
   fetchMailDecisionPreview,
@@ -20,6 +15,55 @@ import { formatManDays } from "./shared";
 import type { MailDecisionPreviewDto } from "./types";
 
 type DecisionAction = "approve" | "reject";
+
+const DECISION_OPTIONS: {
+  value: DecisionAction;
+  title: string;
+  description: string;
+  icon: ReactNode;
+}[] = [
+  {
+    value: "approve",
+    title: "Onaylıyorum",
+    description: "Çalışma planlamaya alınır.",
+    icon: <CheckCircle2 className="h-5 w-5" aria-hidden />,
+  },
+  {
+    value: "reject",
+    title: "Reddediyorum",
+    description: "Talep, nedeniyle birlikte departmana geri döner.",
+    icon: <XCircle className="h-5 w-5" aria-hidden />,
+  },
+];
+
+const ResultMessage = ({
+  tone,
+  title,
+  children,
+}: {
+  tone: "success" | "error";
+  title: string;
+  children: ReactNode;
+}) => (
+  <div
+    role={tone === "error" ? "alert" : "status"}
+    className={cn(
+      "flex items-start gap-3 rounded-2xl border px-5 py-4 text-sm",
+      tone === "success" && "border-emerald-200 bg-emerald-50 text-emerald-900",
+      tone === "error" && "border-rose-200 bg-rose-50 text-rose-900"
+    )}
+  >
+    {tone === "success" ? (
+      <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" aria-hidden />
+    ) : (
+      <XCircle className="mt-0.5 h-5 w-5 shrink-0 text-rose-600" aria-hidden />
+    )}
+    <div>
+      <p className="font-semibold">{title}</p>
+      <p className="mt-1 leading-relaxed">{children}</p>
+    </div>
+  </div>
+);
 
 const MailDecisionPage = () => {
   const [searchParams] = useSearchParams();
@@ -68,11 +112,11 @@ const MailDecisionPage = () => {
     };
   }, [token]);
 
+  const isReject = action === "reject";
   const canSubmit = useMemo(() => {
     if (!preview?.canDecide || submitting || !token) return false;
-    if (action === "reject" && note.trim() === "") return false;
-    return true;
-  }, [preview?.canDecide, submitting, token, action, note]);
+    return !(isReject && note.trim() === "");
+  }, [preview?.canDecide, submitting, token, isReject, note]);
 
   const handleSubmit = async () => {
     if (!canSubmit) return;
@@ -82,18 +126,10 @@ const MailDecisionPage = () => {
       await decideCustomerApprovalByMail(token, action === "approve", note);
       setDoneMessage(
         action === "approve"
-          ? "Efor kaydı onaylandı. Teşekkürler."
-          : "Efor kaydı reddedildi ve departmana iletildi."
+          ? "Efor teklifini onayladınız. Çalışma planlamaya alınacak, teşekkür ederiz."
+          : "Efor teklifini reddettiniz. Nedeniniz ilgili departmana iletildi."
       );
-      setPreview((prev) =>
-        prev
-          ? {
-              ...prev,
-              canDecide: false,
-              statusText: action === "approve" ? "Müşteri onayladı" : "Departmana iade",
-            }
-          : prev
-      );
+      setPreview((prev) => (prev ? { ...prev, canDecide: false } : prev));
     } catch (submitError) {
       setError(readEffortApiError(submitError));
     } finally {
@@ -101,217 +137,182 @@ const MailDecisionPage = () => {
     }
   };
 
+  const items = preview?.items ?? [];
+  const showDecisionForm = Boolean(preview?.canDecide) && !doneMessage;
+
   return (
-    <div className="min-h-screen bg-[#f4f7fc] px-4 py-8 sm:px-6">
-      <div className="mx-auto w-full max-w-3xl overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm shadow-slate-200/60">
-        <div className="border-b border-slate-100 bg-white px-6 py-5">
-          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#3e5d8f]">
-            Vesacons Destek
-          </p>
-          <h1 className="mt-1 text-xl font-semibold text-slate-900">Efor Onay Talebi</h1>
-          <p className="mt-1 text-sm text-slate-500">
-            Mail bağlantısından onay veya red işlemini tamamlayın. Red için not zorunludur.
-          </p>
-        </div>
+    <div className="min-h-screen bg-[#f4f7fc] px-4 py-8 sm:px-6 sm:py-12">
+      <main className="mx-auto flex w-full max-w-2xl flex-col gap-5">
+        <header className="flex items-center justify-between gap-4">
+          <img src={logo} alt="Vesacons" className="h-8 w-auto" />
+          <span className="text-xs font-semibold uppercase tracking-[0.14em] text-[#3e5d8f]">Efor onayı</span>
+        </header>
 
-        <div className="px-6 py-6">
-          {loading && (
-            <div className="flex items-center justify-center gap-2 py-16 text-sm text-slate-400">
-              <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-              Kayıt yükleniyor...
+        <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm shadow-slate-200/60">
+          <div className="h-[3px] bg-gradient-to-r from-[#3e5d8f] via-[#5272a8] to-[#8aaad4]" />
+
+          {loading ? (
+            <div className="flex flex-col gap-4 p-6" aria-busy="true" aria-label="Kayıt yükleniyor">
+              <Skeleton className="h-6 w-2/3" />
+              <Skeleton className="h-4 w-1/3" />
+              <Skeleton className="h-28 w-full rounded-xl" />
             </div>
-          )}
-
-          {!loading && doneMessage && (
-            <div
-              className="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-4 text-sm text-emerald-800"
-              role="status"
-            >
-              <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" aria-hidden />
+          ) : (
+            <div className="flex flex-col gap-6 p-6">
               <div>
-                <p className="font-semibold">İşlem tamamlandı</p>
-                <p className="mt-1">{doneMessage}</p>
-              </div>
-            </div>
-          )}
-
-          {!loading && !doneMessage && error && !preview?.canDecide && (
-            <div
-              className="flex items-start gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-4 text-sm text-rose-800"
-              role="alert"
-            >
-              <XCircle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden />
-              <div>
-                <p className="font-semibold">İşlem yapılamıyor</p>
-                <p className="mt-1">{error}</p>
-              </div>
-            </div>
-          )}
-
-          {!loading && preview && (
-            <div className="space-y-5">
-              <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="rounded-xl bg-slate-50 px-4 py-3">
-                  <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
-                    Ticket No
-                  </dt>
-                  <dd className="mt-1 text-sm font-semibold text-slate-800">
-                    #{preview.ticketNumber}
-                  </dd>
-                </div>
-                <div className="rounded-xl bg-slate-50 px-4 py-3">
-                  <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
-                    Toplam adam gün
-                  </dt>
-                  <dd className="mt-1 text-sm font-semibold text-slate-800">
-                    {formatManDays(preview.totalInvoiceHours)}
-                  </dd>
-                </div>
-                <div className="rounded-xl bg-slate-50 px-4 py-3 sm:col-span-2">
-                  <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
-                    Başlık
-                  </dt>
-                  <dd className="mt-1 text-sm font-semibold text-slate-800">
-                    {preview.title?.trim() || "—"}
-                  </dd>
-                </div>
-                <div className="rounded-xl bg-slate-50 px-4 py-3 sm:col-span-2">
-                  <dt className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
-                    Müşteri
-                  </dt>
-                  <dd className="mt-1 text-sm font-semibold text-slate-800">
-                    {preview.customerName?.trim() || "—"}
-                  </dd>
-                </div>
-              </dl>
-
-              <div>
-                <h2 className="mb-2 text-[10px] font-bold uppercase tracking-widest text-slate-400">
-                  Efor bilgileri
-                </h2>
-                <div className="overflow-hidden rounded-xl border border-slate-200">
-                  <Table>
-                    <TableHeader>
-                      <TableRow className="bg-slate-50 hover:bg-slate-50">
-                        <TableHead className="text-xs text-slate-500">Yapılacak iş</TableHead>
-                        <TableHead className="w-32 text-right text-xs text-slate-500">
-                          Adam gün
-                        </TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {(preview.items?.length ?? 0) === 0 ? (
-                        <TableRow>
-                          <TableCell colSpan={2} className="text-center text-sm text-slate-400">
-                            Efor kaydı bulunamadı.
-                          </TableCell>
-                        </TableRow>
-                      ) : (
-                        preview.items!.map((item) => (
-                          <TableRow key={item.id}>
-                            <TableCell className="text-sm text-slate-700">
-                              {item.description?.trim() || "—"}
-                            </TableCell>
-                            <TableCell className="text-right text-sm font-semibold text-slate-800">
-                              {formatManDays(item.invoiceHours)}
-                            </TableCell>
-                          </TableRow>
-                        ))
-                      )}
-                    </TableBody>
-                  </Table>
-                </div>
+                <h1 className="text-xl font-semibold text-slate-900">
+                  {preview ? "Efor teklifi onayınızı bekliyor" : "Efor onay talebi"}
+                </h1>
+                {preview && (
+                  <p className="mt-1 text-sm text-slate-500">
+                    #{preview.ticketNumber} · {preview.title?.trim() || "—"}
+                    {preview.customerName?.trim() ? ` · ${preview.customerName.trim()}` : ""}
+                  </p>
+                )}
               </div>
 
-              {preview.canDecide && !doneMessage && (
-                <section
-                  className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5"
-                  aria-labelledby="mail-decision-heading"
-                >
+              {doneMessage && (
+                <ResultMessage tone="success" title="Kararınız kaydedildi">
+                  {doneMessage}
+                </ResultMessage>
+              )}
+
+              {!doneMessage && error && !preview?.canDecide && (
+                <ResultMessage tone="error" title="Bu bağlantıyla işlem yapılamıyor">
+                  {error}
+                </ResultMessage>
+              )}
+
+              {preview && (
+                <>
+                  <div className="flex flex-wrap items-end gap-8">
+                    <div>
+                      <p className="text-xs font-medium text-slate-500">Toplam efor</p>
+                      <p className="text-3xl font-bold tabular-nums tracking-tight text-[#3e5d8f]">
+                        {formatManDays(preview.totalInvoiceHours)}
+                        <span className="ml-1.5 text-base font-semibold text-slate-500">adam gün</span>
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-xs font-medium text-slate-500">İş kalemi</p>
+                      <p className="text-xl font-bold tabular-nums text-slate-800">{items.length}</p>
+                    </div>
+                  </div>
+
+                  <div className="overflow-hidden rounded-xl border border-slate-200">
+                    <table className="w-full text-sm">
+                      <caption className="sr-only">Yapılacak işler ve adam gün değerleri</caption>
+                      <thead className="bg-slate-50 text-xs text-slate-500">
+                        <tr>
+                          <th scope="col" className="px-4 py-2.5 text-left font-semibold">
+                            Yapılacak iş
+                          </th>
+                          <th scope="col" className="w-28 px-4 py-2.5 text-right font-semibold">
+                            Adam gün
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {items.length === 0 ? (
+                          <tr>
+                            <td colSpan={2} className="px-4 py-6 text-center text-slate-400">
+                              Efor kaydı bulunamadı.
+                            </td>
+                          </tr>
+                        ) : (
+                          items.map((item) => (
+                            <tr key={item.id}>
+                              <td className="whitespace-pre-wrap break-words px-4 py-3 text-slate-700">
+                                {item.description?.trim() || "—"}
+                              </td>
+                              <td className="px-4 py-3 text-right font-semibold tabular-nums text-slate-900">
+                                {formatManDays(item.invoiceHours)}
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              )}
+
+              {showDecisionForm && (
+                <section aria-labelledby="mail-decision-heading" className="flex flex-col gap-4 border-t border-slate-100 pt-6">
                   <h2 id="mail-decision-heading" className="text-sm font-semibold text-slate-800">
                     Kararınız
                   </h2>
-                  <p className="mt-1 text-xs text-slate-500">
-                    Onayda not isteğe bağlıdır. Reddetmek için neden yazmanız gerekir.
-                  </p>
 
-                  <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Karar seçimi">
-                    <Button
-                      type="button"
-                      onClick={() => setAction("approve")}
-                      aria-pressed={action === "approve"}
-                      aria-label="Onay seç"
-                      className={
-                        action === "approve"
-                          ? "h-10 rounded-xl bg-emerald-600 px-5 text-white hover:bg-emerald-700"
-                          : "h-10 rounded-xl border border-emerald-200 bg-white px-5 text-emerald-700 hover:bg-emerald-50"
-                      }
-                    >
-                      Onayla
-                    </Button>
-                    <Button
-                      type="button"
-                      onClick={() => setAction("reject")}
-                      aria-pressed={action === "reject"}
-                      aria-label="Red seç"
-                      className={
-                        action === "reject"
-                          ? "h-10 rounded-xl bg-rose-600 px-5 text-white hover:bg-rose-700"
-                          : "h-10 rounded-xl border border-rose-200 bg-white px-5 text-rose-700 hover:bg-rose-50"
-                      }
-                    >
-                      Reddet
-                    </Button>
+                  <div role="radiogroup" aria-label="Karar seçimi" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    {DECISION_OPTIONS.map((option) => {
+                      const isSelected = action === option.value;
+                      const isRejectOption = option.value === "reject";
+                      return (
+                        <button
+                          key={option.value}
+                          type="button"
+                          role="radio"
+                          aria-checked={isSelected}
+                          onClick={() => setAction(option.value)}
+                          className={cn(
+                            "flex items-start gap-3 rounded-xl border px-4 py-3.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3e5d8f]/30",
+                            !isSelected && "border-slate-200 bg-white text-slate-400 hover:border-slate-300 hover:bg-slate-50",
+                            isSelected && !isRejectOption && "border-emerald-500 bg-emerald-50/70 text-emerald-600",
+                            isSelected && isRejectOption && "border-rose-400 bg-rose-50/70 text-rose-600"
+                          )}
+                        >
+                          <span className="mt-0.5 shrink-0">{option.icon}</span>
+                          <span>
+                            <span className="block text-sm font-semibold text-slate-800">{option.title}</span>
+                            <span className="block text-xs text-slate-500">{option.description}</span>
+                          </span>
+                        </button>
+                      );
+                    })}
                   </div>
 
-                  <label
-                    htmlFor="mail-decision-note"
-                    className="mt-4 block text-[10px] font-bold uppercase tracking-widest text-slate-400"
-                  >
-                    {action === "reject" ? "Red nedeni (zorunlu)" : "Not (isteğe bağlı)"}
-                  </label>
-                  <Textarea
-                    id="mail-decision-note"
-                    value={note}
-                    onChange={(event) => setNote(event.target.value)}
-                    placeholder={
-                      action === "reject"
-                        ? "Red nedeninizi yazın"
-                        : "İsterseniz kısa bir not ekleyin"
-                    }
-                    aria-label={action === "reject" ? "Red nedeni" : "Onay notu"}
-                    rows={4}
-                    className="mt-1.5 rounded-xl border-slate-200"
-                  />
+                  <div className="flex flex-col gap-1.5">
+                    <label htmlFor="mail-decision-note" className="text-xs font-semibold text-slate-600">
+                      {isReject ? "Red nedeni (zorunlu)" : "Not (isteğe bağlı)"}
+                    </label>
+                    <Textarea
+                      id="mail-decision-note"
+                      value={note}
+                      onChange={(event) => setNote(event.target.value)}
+                      placeholder={isReject ? "Neden reddettiğinizi yazın" : "İsterseniz kısa bir not ekleyin"}
+                      rows={4}
+                      className="rounded-xl border-slate-200 focus-visible:border-[#3e5d8f] focus-visible:ring-[#3e5d8f]/20"
+                    />
+                  </div>
 
-                  {error && preview.canDecide && (
-                    <p className="mt-3 text-sm text-rose-600" role="alert">
+                  {error && (
+                    <p className="text-sm text-rose-600" role="alert">
                       {error}
                     </p>
                   )}
 
-                  <div className="mt-4">
-                    <Button
-                      type="button"
-                      onClick={() => void handleSubmit()}
-                      disabled={!canSubmit}
-                      aria-label={action === "approve" ? "Onayı gönder" : "Reddi gönder"}
-                      className={
-                        action === "approve"
-                          ? "h-11 rounded-xl bg-emerald-600 px-6 text-white hover:bg-emerald-700 disabled:opacity-50"
-                          : "h-11 rounded-xl bg-rose-600 px-6 text-white hover:bg-rose-700 disabled:opacity-50"
-                      }
-                    >
-                      {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />}
-                      {action === "approve" ? "Onayı gönder" : "Reddi gönder"}
-                    </Button>
-                  </div>
+                  <Button
+                    type="button"
+                    onClick={() => void handleSubmit()}
+                    disabled={!canSubmit}
+                    className={cn(
+                      "h-11 w-full rounded-xl text-white disabled:opacity-50 sm:w-auto sm:self-start sm:px-8",
+                      isReject ? "bg-rose-600 hover:bg-rose-700" : "bg-emerald-600 hover:bg-emerald-700"
+                    )}
+                  >
+                    {submitting && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
+                    {isReject ? "Reddi gönder" : "Onayı gönder"}
+                  </Button>
                 </section>
               )}
             </div>
           )}
-        </div>
-      </div>
+        </section>
+
+        <p className="text-center text-xs text-slate-400">
+          Bu sayfa size gönderilen mail bağlantısıyla açıldı. Sorularınız için Vesacons destek ekibiyle iletişime geçin.
+        </p>
+      </main>
     </div>
   );
 };
