@@ -1,6 +1,30 @@
 import { describe, expect, it } from "vitest";
-import { formatRelativeDays, getEffortStageIndex, getEffortWaitingOn, isEffortReturned } from "./shared";
+import {
+  formatRelativeDays,
+  getEffortStageIndex,
+  getEffortStatusDisplay,
+  getEffortWaitingOn,
+  isEffortReturned,
+} from "./shared";
 import { TicketEffortStatus } from "./types";
+
+describe("getEffortStatusDisplay", () => {
+  it("names the holder of every effort status", () => {
+    expect(getEffortStatusDisplay(TicketEffortStatus.SentToEffortManager)).toEqual({
+      label: "Proje yönetimi",
+      detail: "Üstlenilmedi",
+    });
+    expect(getEffortStatusDisplay(TicketEffortStatus.WaitingCustomerApproval)?.label).toBe("Müşteri");
+    expect(getEffortStatusDisplay(TicketEffortStatus.MailEffortRequested)?.detail).toBe("Mail onayı");
+    expect(getEffortStatusDisplay(TicketEffortStatus.ReturnedToDepartment)?.label).toBe("Departman");
+    expect(getEffortStatusDisplay(TicketEffortStatus.CustomerApproved)?.label).toBe("Tamamlandı");
+  });
+
+  it("returns undefined for unknown statuses", () => {
+    expect(getEffortStatusDisplay(undefined)).toBeUndefined();
+    expect(getEffortStatusDisplay(99)).toBeUndefined();
+  });
+});
 
 describe("getEffortStageIndex", () => {
   it("maps every effort status to its workflow stage", () => {

@@ -56,11 +56,26 @@ export const formatRelativeDays = (value?: string | null, now: Date = new Date()
 export type EffortStage = "entry" | "manager" | "customer" | "approved";
 
 export const EFFORT_STAGES: { key: EffortStage; label: string; description: string }[] = [
-  { key: "entry", label: "Efor girişi", description: "Departman eforu girer ve gönderir" },
-  { key: "manager", label: "Efor yöneticisinde", description: "İnceleme ve karar" },
-  { key: "customer", label: "Müşteri onayında", description: "Müşteri kararı bekleniyor" },
-  { key: "approved", label: "Onaylandı", description: "Çalışma planlanabilir" },
+  { key: "entry", label: "Departman", description: "Efor girişi ve gönderim" },
+  { key: "manager", label: "Proje yönetimi", description: "İnceleme ve üstlenme" },
+  { key: "customer", label: "Müşteri", description: "Uygulama veya mail ile karar" },
+  { key: "approved", label: "Tamamlandı", description: "Çalışma planlanabilir" },
 ];
+
+type EffortStatusDisplay = { label: string; detail: string };
+
+const EFFORT_STATUS_DISPLAY: Partial<Record<number, EffortStatusDisplay>> = {
+  [TicketEffortStatus.SentToEffortManager]: { label: "Proje yönetimi", detail: "Üstlenilmedi" },
+  [TicketEffortStatus.UnderReview]: { label: "Proje yönetimi", detail: "İnceleniyor" },
+  [TicketEffortStatus.WaitingCustomerApproval]: { label: "Müşteri", detail: "Uygulama onayı" },
+  [TicketEffortStatus.MailEffortRequested]: { label: "Müşteri", detail: "Mail onayı" },
+  [TicketEffortStatus.CustomerApproved]: { label: "Tamamlandı", detail: "Onaylandı" },
+  [TicketEffortStatus.ReturnedToDepartment]: { label: "Departman", detail: "Düzeltme bekleniyor" },
+  [TicketEffortStatus.CustomerRejected]: { label: "Departman", detail: "Müşteri reddetti" },
+};
+
+export const getEffortStatusDisplay = (status?: number | null): EffortStatusDisplay | undefined =>
+  status != null ? EFFORT_STATUS_DISPLAY[status] : undefined;
 
 export const getEffortStageIndex = (status?: number | null): number => {
   if (status === TicketEffortStatus.SentToEffortManager || status === TicketEffortStatus.UnderReview) return 1;
@@ -168,19 +183,24 @@ export const EffortStatusBadge = ({
   status?: number | null;
   label?: string | null;
   size?: "sm" | "default" | "lg";
-}) => (
-  <span
-    className={cn(
-      "inline-flex items-center rounded-full font-semibold ring-1 ring-inset",
-      size === "lg" && "px-3 py-1.5 text-xs",
-      size === "default" && "px-2.5 py-1 text-[11px]",
-      size === "sm" && "px-1.5 py-0 text-[10px] leading-5",
-      effortStatusClassName(status)
-    )}
-  >
-    {label || "—"}
-  </span>
-);
+}) => {
+  const display = getEffortStatusDisplay(status);
+  const text = display ? `${display.label} · ${display.detail}` : label || "—";
+
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center whitespace-nowrap rounded-full font-semibold ring-1 ring-inset",
+        size === "lg" && "px-3 py-1.5 text-xs",
+        size === "default" && "px-2.5 py-1 text-[11px]",
+        size === "sm" && "px-1.5 py-0 text-[10px] leading-5",
+        effortStatusClassName(status)
+      )}
+    >
+      {text}
+    </span>
+  );
+};
 
 export const EffortPageShell = ({ children, className }: { children: ReactNode; className?: string }) => (
   <main
