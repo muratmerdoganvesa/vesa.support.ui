@@ -5,6 +5,7 @@ import type {
   TicketEffortManagementCustomerOptionDto,
   TicketEffortManagementDetailDto,
   TicketEffortManagementEffortsDto,
+  TicketEffortManagementListItemDto,
   TicketEffortManagementListResultDto,
   TicketEffortManagementStatusDto,
   TicketEffortManagementUserOptionDto,
@@ -57,45 +58,52 @@ export const fetchEffortManagementList = async (
   return response.data ?? { count: 0, items: [] };
 };
 
+const LIST_FETCH_PAGE_SIZE = 100;
+
 const sentAtTime = (value?: string | null): number => {
   if (!value) return 0;
   const time = new Date(value).getTime();
   return Number.isNaN(time) ? 0 : time;
 };
 
-/**
- * Liste API'si tek durum filtresi kabul eder. Birden fazla durum için her durumun ilk
- * (skip + top) kaydı çekilir, gönderim tarihine göre (yeniden eskiye) birleştirilir ve
- * istenen sayfa kesilir; böylece sayfalama birleşik küme üzerinde doğru kalır.
- */
-export const fetchEffortManagementListByStatuses = async (
-  query: Omit<EffortManagementListQuery, "status">,
-  statuses: number[]
-): Promise<TicketEffortManagementListResultDto> => {
-  const skip = query.skip ?? 0;
-  const top = query.top ?? 20;
+const collectAllRowsForStatus = async (
+  query: EffortQueueQuery,
+  status: number | null
+): Promise<TicketEffortManagementListItemDto[]> => {
+  const collected: TicketEffortManagementListItemDto[] = [];
+  let hasMore = true;
 
-  if (statuses.length <= 1) {
-    return fetchEffortManagementList({ ...query, skip, top, status: statuses[0] ?? null });
+  while (hasMore) {
+    const page = await fetchEffortManagementList({
+      ...query,
+      status,
+      skip: collected.length,
+      top: LIST_FETCH_PAGE_SIZE,
+    });
+    const pageItems = page.items ?? [];
+    collected.push(...pageItems);
+    hasMore = pageItems.length > 0 && collected.length < (page.count ?? 0);
   }
 
-  const results = await Promise.all(
-    statuses.map((status) =>
-      fetchEffortManagementList({ ...query, status, skip: 0, top: skip + top })
-    )
-  );
+  return collected;
+};
 
-  const items = results
-    .flatMap((result) => result.items ?? [])
-    .sort((left, right) => sentAtTime(right.sentAt) - sentAtTime(left.sentAt))
-    .slice(skip, skip + top);
+export type EffortQueueQuery = Omit<EffortManagementListQuery, "skip" | "top" | "status">;
 
-  return {
-    count: results.reduce((sum, result) => sum + (result.count ?? 0), 0),
-    totalInvoiceHours: results.reduce((sum, result) => sum + (result.totalInvoiceHours ?? 0), 0),
-    canViewAllRecords: results.every((result) => result.canViewAllRecords !== false),
-    items,
-  };
+/**
+ * Liste API'si sıralama parametresi almadığı için kuyruğun tüm kayıtları çekilir,
+ * gönderim tarihine göre eskiden yeniye sıralanır. Sayfalama çağıran tarafta yapılır.
+ */
+export const fetchEffortManagementQueue = async (
+  query: EffortQueueQuery,
+  statuses: number[]
+): Promise<TicketEffortManagementListItemDto[]> => {
+  const statusFilters: (number | null)[] = statuses.length > 0 ? statuses : [null];
+  const rowGroups = await Promise.all(statusFilters.map((status) => collectAllRowsForStatus(query, status)));
+
+  return rowGroups
+    .flat()
+    .sort((left, right) => sentAtTime(left.sentAt) - sentAtTime(right.sentAt));
 };
 
 export const fetchEffortManagementCustomers = async (): Promise<
