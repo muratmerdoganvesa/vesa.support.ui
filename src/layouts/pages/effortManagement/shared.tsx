@@ -1,8 +1,10 @@
 import type { ReactNode } from "react";
-import { format } from "date-fns";
+import { differenceInCalendarDays, format } from "date-fns";
 import { tr } from "date-fns/locale";
+import { ChevronDown } from "lucide-react";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "components/ui/collapsible";
 import { cn } from "lib/utils";
-import { effortStatusClassName } from "./types";
+import { TicketEffortStatus, effortStatusClassName } from "./types";
 
 /** Kurumsal vurgu rengi — efor yönetimi modülü */
 export const EFFORT_BRAND = {
@@ -41,6 +43,123 @@ export const formatManDays = (hours?: number | null): string => {
   });
 };
 
+export const formatRelativeDays = (value?: string | null, now: Date = new Date()): string => {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  const days = differenceInCalendarDays(now, date);
+  if (days <= 0) return "Bugün";
+  if (days === 1) return "Dün";
+  return `${days} gün önce`;
+};
+
+export type EffortStage = "entry" | "manager" | "customer" | "approved";
+
+export const EFFORT_STAGES: { key: EffortStage; label: string; description: string }[] = [
+  { key: "entry", label: "Efor girişi", description: "Departman eforu girer ve gönderir" },
+  { key: "manager", label: "Efor yöneticisinde", description: "İnceleme ve karar" },
+  { key: "customer", label: "Müşteri onayında", description: "Müşteri kararı bekleniyor" },
+  { key: "approved", label: "Onaylandı", description: "Çalışma planlanabilir" },
+];
+
+export const getEffortStageIndex = (status?: number | null): number => {
+  if (status === TicketEffortStatus.SentToEffortManager || status === TicketEffortStatus.UnderReview) return 1;
+  if (status === TicketEffortStatus.WaitingCustomerApproval || status === TicketEffortStatus.MailEffortRequested) {
+    return 2;
+  }
+  if (status === TicketEffortStatus.CustomerApproved) return 3;
+  return 0;
+};
+
+export const isEffortReturned = (status?: number | null): boolean =>
+  status === TicketEffortStatus.ReturnedToDepartment || status === TicketEffortStatus.CustomerRejected;
+
+type EffortWaitingOnSource = {
+  status?: number | null;
+  effortManagerUserName?: string | null;
+  customerApprovedByUserName?: string | null;
+  departmentManagerName?: string | null;
+  departmentName?: string | null;
+  sentByUserName?: string | null;
+};
+
+/** Kaydın şu an kimin aksiyonunu beklediğini kullanıcıya okunur biçimde döner. */
+export const getEffortWaitingOn = (source: EffortWaitingOnSource): string => {
+  const { status } = source;
+  if (status === TicketEffortStatus.SentToEffortManager) return "Efor yöneticisi (üstlenilmedi)";
+  if (status === TicketEffortStatus.UnderReview) return source.effortManagerUserName || "Efor yöneticisi";
+  if (status === TicketEffortStatus.WaitingCustomerApproval || status === TicketEffortStatus.MailEffortRequested) {
+    return source.customerApprovedByUserName || "Müşteri";
+  }
+  if (isEffortReturned(status)) {
+    return source.departmentManagerName || source.sentByUserName || source.departmentName || "Departman";
+  }
+  return "—";
+};
+
+export const EffortStageProgress = ({
+  status,
+  variant = "full",
+}: {
+  status?: number | null;
+  variant?: "full" | "compact";
+}) => {
+  const activeIndex = getEffortStageIndex(status);
+  const returned = isEffortReturned(status);
+  const approved = status === TicketEffortStatus.CustomerApproved;
+
+  const segmentClass = (index: number) =>
+    cn(
+      "rounded-full",
+      index < activeIndex && "bg-emerald-500",
+      index === activeIndex && !approved && !returned && "bg-[#3e5d8f]",
+      index === activeIndex && approved && "bg-emerald-500",
+      index === activeIndex && returned && "bg-rose-500",
+      index > activeIndex && "bg-slate-200"
+    );
+
+  if (variant === "compact") {
+    return (
+      <div
+        className="flex items-center gap-1"
+        role="img"
+        aria-label={`Süreç adımı: ${EFFORT_STAGES[activeIndex].label}`}
+      >
+        {EFFORT_STAGES.map((stage, index) => (
+          <span key={stage.key} className={cn("h-1.5 w-4", segmentClass(index))} />
+        ))}
+      </div>
+    );
+  }
+
+  return (
+    <ol className="m-0 grid list-none grid-cols-2 gap-3 p-0 sm:grid-cols-4" aria-label="Efor onay süreci">
+      {EFFORT_STAGES.map((stage, index) => {
+        const isCurrent = index === activeIndex;
+        return (
+          <li key={stage.key} aria-current={isCurrent ? "step" : undefined} className="flex flex-col gap-2">
+            <span className={cn("h-1.5 w-full", segmentClass(index))} />
+            <div className="min-w-0">
+              <p
+                className={cn(
+                  "truncate text-sm",
+                  isCurrent ? "font-semibold text-slate-900" : "text-slate-500",
+                  index < activeIndex && "text-slate-700"
+                )}
+              >
+                {index + 1}. {stage.label}
+              </p>
+              <p className="truncate text-xs text-slate-400">
+                {isCurrent && returned ? "Düzeltme için departmana döndü" : stage.description}
+              </p>
+            </div>
+          </li>
+        );
+      })}
+    </ol>
+  );
+};
+
 export const EffortStatusBadge = ({
   status,
   label,
@@ -48,12 +167,14 @@ export const EffortStatusBadge = ({
 }: {
   status?: number | null;
   label?: string | null;
-  size?: "default" | "lg";
+  size?: "sm" | "default" | "lg";
 }) => (
   <span
     className={cn(
       "inline-flex items-center rounded-full font-semibold ring-1 ring-inset",
-      size === "lg" ? "px-3 py-1.5 text-xs" : "px-2.5 py-1 text-[11px]",
+      size === "lg" && "px-3 py-1.5 text-xs",
+      size === "default" && "px-2.5 py-1 text-[11px]",
+      size === "sm" && "px-1.5 py-0 text-[10px] leading-5",
       effortStatusClassName(status)
     )}
   >
@@ -107,86 +228,6 @@ export const EffortPageHeader = ({
   </header>
 );
 
-type StatTone = "default" | "amber" | "sky" | "emerald" | "rose" | "brand";
-
-const statToneClasses: Record<StatTone, { wrap: string; value: string; icon: string }> = {
-  default: {
-    wrap: "border-slate-100 bg-white",
-    value: "text-slate-800",
-    icon: "bg-slate-100 text-slate-500",
-  },
-  amber: {
-    wrap: "border-amber-100 bg-amber-50/40",
-    value: "text-amber-800",
-    icon: "bg-amber-100 text-amber-600",
-  },
-  sky: {
-    wrap: "border-sky-100 bg-sky-50/40",
-    value: "text-sky-800",
-    icon: "bg-sky-100 text-sky-600",
-  },
-  emerald: {
-    wrap: "border-emerald-100 bg-emerald-50/40",
-    value: "text-emerald-800",
-    icon: "bg-emerald-100 text-emerald-600",
-  },
-  rose: {
-    wrap: "border-rose-100 bg-rose-50/40",
-    value: "text-rose-800",
-    icon: "bg-rose-100 text-rose-600",
-  },
-  brand: {
-    wrap: "border-[#3e5d8f]/15 bg-[#3e5d8f]/[0.04]",
-    value: "text-[#3e5d8f]",
-    icon: "bg-[#3e5d8f]/10 text-[#3e5d8f]",
-  },
-};
-
-export const EffortStatCard = ({
-  label,
-  value,
-  icon,
-  tone = "default",
-  active,
-  onClick,
-  hint,
-}: {
-  label: string;
-  value: string | number;
-  icon?: ReactNode;
-  tone?: StatTone;
-  active?: boolean;
-  onClick?: () => void;
-  hint?: string;
-}) => {
-  const tones = statToneClasses[tone];
-  const interactive = Boolean(onClick);
-  const Comp = interactive ? "button" : "div";
-
-  return (
-    <Comp
-      type={interactive ? "button" : undefined}
-      onClick={onClick}
-      aria-pressed={interactive ? active : undefined}
-      aria-label={hint ? `${label}: ${value}. ${hint}` : `${label}: ${value}`}
-      className={cn(
-        "flex min-w-0 flex-1 flex-col gap-3 rounded-2xl border px-4 py-3.5 text-left shadow-sm shadow-slate-100/80 transition-all",
-        tones.wrap,
-        interactive && "cursor-pointer hover:-translate-y-px hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3e5d8f]/30",
-        active && "ring-2 ring-[#3e5d8f]/35 shadow-md"
-      )}
-    >
-      <div className="flex items-start justify-between gap-2">
-        <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{label}</span>
-        {icon && (
-          <span className={cn("flex h-8 w-8 items-center justify-center rounded-lg", tones.icon)}>{icon}</span>
-        )}
-      </div>
-      <span className={cn("text-2xl font-bold tracking-tight tabular-nums", tones.value)}>{value}</span>
-    </Comp>
-  );
-};
-
 export const EffortSectionCard = ({
   title,
   description,
@@ -224,6 +265,38 @@ export const EffortSectionCard = ({
     )}
     <div className={cn(bodyClassName)}>{children}</div>
   </section>
+);
+
+export const EffortCollapsibleSection = ({
+  title,
+  icon,
+  badge,
+  defaultOpen = false,
+  children,
+}: {
+  title: string;
+  icon?: ReactNode;
+  badge?: ReactNode;
+  defaultOpen?: boolean;
+  children: ReactNode;
+}) => (
+  <Collapsible
+    defaultOpen={defaultOpen}
+    className="group/section overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm shadow-slate-200/40"
+  >
+    <CollapsibleTrigger className="flex w-full items-center gap-3 px-5 py-3.5 text-left transition-colors hover:bg-slate-50/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#3e5d8f]/30">
+      {icon && <span className="text-slate-400">{icon}</span>}
+      <span className="flex-1 text-sm font-semibold text-slate-800">{title}</span>
+      {badge !== undefined && badge !== null && (
+        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600">{badge}</span>
+      )}
+      <ChevronDown
+        className="h-4 w-4 text-slate-400 transition-transform group-data-[state=open]/section:rotate-180"
+        aria-hidden
+      />
+    </CollapsibleTrigger>
+    <CollapsibleContent className="border-t border-slate-100">{children}</CollapsibleContent>
+  </Collapsible>
 );
 
 export const EffortInfoItem = ({

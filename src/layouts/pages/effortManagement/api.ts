@@ -57,6 +57,47 @@ export const fetchEffortManagementList = async (
   return response.data ?? { count: 0, items: [] };
 };
 
+const sentAtTime = (value?: string | null): number => {
+  if (!value) return 0;
+  const time = new Date(value).getTime();
+  return Number.isNaN(time) ? 0 : time;
+};
+
+/**
+ * Liste API'si tek durum filtresi kabul eder. Birden fazla durum için her durumun ilk
+ * (skip + top) kaydı çekilir, gönderim tarihine göre (yeniden eskiye) birleştirilir ve
+ * istenen sayfa kesilir; böylece sayfalama birleşik küme üzerinde doğru kalır.
+ */
+export const fetchEffortManagementListByStatuses = async (
+  query: Omit<EffortManagementListQuery, "status">,
+  statuses: number[]
+): Promise<TicketEffortManagementListResultDto> => {
+  const skip = query.skip ?? 0;
+  const top = query.top ?? 20;
+
+  if (statuses.length <= 1) {
+    return fetchEffortManagementList({ ...query, skip, top, status: statuses[0] ?? null });
+  }
+
+  const results = await Promise.all(
+    statuses.map((status) =>
+      fetchEffortManagementList({ ...query, status, skip: 0, top: skip + top })
+    )
+  );
+
+  const items = results
+    .flatMap((result) => result.items ?? [])
+    .sort((left, right) => sentAtTime(right.sentAt) - sentAtTime(left.sentAt))
+    .slice(skip, skip + top);
+
+  return {
+    count: results.reduce((sum, result) => sum + (result.count ?? 0), 0),
+    totalInvoiceHours: results.reduce((sum, result) => sum + (result.totalInvoiceHours ?? 0), 0),
+    canViewAllRecords: results.every((result) => result.canViewAllRecords !== false),
+    items,
+  };
+};
+
 export const fetchEffortManagementCustomers = async (): Promise<
   TicketEffortManagementCustomerOptionDto[]
 > => {

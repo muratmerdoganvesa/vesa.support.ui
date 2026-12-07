@@ -47,11 +47,13 @@ export interface TicketEffortManagementListItemDto {
   customerApprovedByUserId?: string | null;
   customerApprovedByUserName?: string | null;
   customerApprovedAt?: string | null;
+  totalInvoiceHours?: number;
 }
 
 export interface TicketEffortManagementListResultDto {
   count?: number;
   canViewAllRecords?: boolean;
+  totalInvoiceHours?: number;
   items?: TicketEffortManagementListItemDto[] | null;
 }
 
