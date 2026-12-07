@@ -26,7 +26,7 @@ import { cn } from "lib/utils";
 import {
   fetchEffortManagementCustomers,
   fetchEffortManagementList,
-  fetchEffortManagementListByStatuses,
+  fetchEffortManagementQueue,
   readEffortApiError,
 } from "./api";
 import {
@@ -38,15 +38,17 @@ import {
   EffortStageProgress,
   EffortStatusBadge,
   effortFieldClass,
+  formatDateOnly,
   formatDateTime,
   formatManDays,
-  formatRelativeDays,
+  getDaysSince,
   getEffortWaitingOn,
+  getWaitingToneClass,
 } from "./shared";
 import { TicketEffortStatus } from "./types";
 import type { TicketEffortManagementCustomerOptionDto, TicketEffortManagementListItemDto } from "./types";
 
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 50;
 const SEARCH_DEBOUNCE_MS = 350;
 
 type QueueKey = "action" | "customer" | "returned" | "approved" | "open";
@@ -230,9 +232,7 @@ const EffortManagementPage = () => {
   const [queue, setQueue] = useState<QueueKey | null>(null);
   const [statusCounts, setStatusCounts] = useState<StatusCounts>({});
   const [canViewAllRecords, setCanViewAllRecords] = useState(true);
-  const [rows, setRows] = useState<TicketEffortManagementListItemDto[]>([]);
-  const [totalCount, setTotalCount] = useState(0);
-  const [totalInvoiceHours, setTotalInvoiceHours] = useState<number | null>(null);
+  const [queueRows, setQueueRows] = useState<TicketEffortManagementListItemDto[]>([]);
   const [page, setPage] = useState(0);
   const [summaryLoading, setSummaryLoading] = useState(true);
   const [loading, setLoading] = useState(true);
@@ -308,24 +308,18 @@ const EffortManagementPage = () => {
       try {
         setLoading(true);
         setError("");
-        const list = await fetchEffortManagementListByStatuses(
+        const items = await fetchEffortManagementQueue(
           {
-            skip: page * PAGE_SIZE,
-            top: PAGE_SIZE,
             customerId: customerId || null,
             search: appliedSearch,
           },
           activeQueue.statuses
         );
         if (cancelled) return;
-        setRows(list.items ?? []);
-        setTotalCount(list.count ?? 0);
-        setTotalInvoiceHours(list.totalInvoiceHours ?? null);
+        setQueueRows(items);
       } catch (loadError) {
         if (cancelled) return;
-        setRows([]);
-        setTotalCount(0);
-        setTotalInvoiceHours(null);
+        setQueueRows([]);
         setError(readEffortApiError(loadError));
       } finally {
         if (!cancelled) setLoading(false);
@@ -335,7 +329,17 @@ const EffortManagementPage = () => {
     return () => {
       cancelled = true;
     };
-  }, [activeQueue, page, customerId, appliedSearch]);
+  }, [activeQueue, customerId, appliedSearch]);
+
+  const totalCount = queueRows.length;
+  const totalInvoiceHours = useMemo(
+    () => queueRows.reduce((sum, row) => sum + (row.totalInvoiceHours ?? 0), 0),
+    [queueRows]
+  );
+  const rows = useMemo(
+    () => queueRows.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE),
+    [queueRows, page]
+  );
 
   const visibleQueues = useMemo(
     () => QUEUES.filter((item) => canViewAllRecords || !item.managerOnly),
@@ -387,7 +391,7 @@ const EffortManagementPage = () => {
   const pageCount = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
   const hasActiveFilters = Boolean(appliedSearch || customerId);
   const isApprovedQueue = queue === "approved";
-  const queueManDaysLabel = loading ? "—" : formatManDays(totalInvoiceHours ?? 0);
+  const queueManDaysLabel = loading ? "—" : formatManDays(totalInvoiceHours);
 
   return (
     <DashboardLayout>
@@ -513,18 +517,18 @@ const EffortManagementPage = () => {
               <Table>
                 <TableHeader>
                   <TableRow className="border-slate-100 bg-slate-50/70 hover:bg-slate-50/70">
-                    <TableHead className="px-4 py-2.5 text-xs font-semibold text-slate-500">Talep</TableHead>
-                    <TableHead className="hidden px-4 py-2.5 text-xs font-semibold text-slate-500 md:table-cell">
+                    <TableHead className="px-3 py-2 text-xs font-semibold text-slate-500">Talep</TableHead>
+                    <TableHead className="hidden px-3 py-2 text-xs font-semibold text-slate-500 md:table-cell">
                       Müşteri
                     </TableHead>
-                    <TableHead className="px-4 py-2.5 text-xs font-semibold text-slate-500">Aşama</TableHead>
-                    <TableHead className="hidden px-4 py-2.5 text-xs font-semibold text-slate-500 lg:table-cell">
+                    <TableHead className="px-3 py-2 text-xs font-semibold text-slate-500">Aşama</TableHead>
+                    <TableHead className="hidden px-3 py-2 text-xs font-semibold text-slate-500 lg:table-cell">
                       {isApprovedQueue ? "Onaylayan" : "Kimde bekliyor"}
                     </TableHead>
-                    <TableHead className="hidden px-4 py-2.5 text-xs font-semibold text-slate-500 md:table-cell">
-                      {isApprovedQueue ? "Onay tarihi" : "Gönderildi"}
+                    <TableHead className="px-3 py-2 text-right text-xs font-semibold text-slate-500">
+                      Gönderimden beri
                     </TableHead>
-                    <TableHead className="px-4 py-2.5 text-right text-xs font-semibold text-slate-500">
+                    <TableHead className="px-3 py-2 text-right text-xs font-semibold text-slate-500">
                       Adam gün
                     </TableHead>
                   </TableRow>
@@ -534,7 +538,7 @@ const EffortManagementPage = () => {
                     <TableSkeleton columns={COLUMN_COUNT} />
                   ) : (
                     rows.map((row) => {
-                      const dateValue = isApprovedQueue ? row.customerApprovedAt : row.sentAt;
+                      const daysSinceSent = getDaysSince(row.sentAt);
                       return (
                         <TableRow
                           key={row.id}
@@ -546,35 +550,38 @@ const EffortManagementPage = () => {
                           onKeyDown={(event) => handleRowKeyDown(event, row.id)}
                           className="cursor-pointer border-slate-100 transition-colors hover:bg-[#3e5d8f]/[0.03] focus-visible:bg-[#3e5d8f]/[0.05] focus-visible:outline-none"
                         >
-                          <TableCell className="min-w-[200px] max-w-[360px] whitespace-normal px-4 py-3">
-                            <p className="text-xs font-semibold tabular-nums text-slate-400">
-                              #{row.ticketNumber ?? "—"}
-                            </p>
-                            <p className="line-clamp-2 text-sm font-medium text-slate-800" title={row.title ?? undefined}>
+                          <TableCell className="max-w-[420px] px-3 py-1.5">
+                            <p className="truncate text-sm font-medium text-slate-800" title={row.title ?? undefined}>
                               {row.title || "—"}
                             </p>
-                            {row.departmentName && (
-                              <p className="truncate text-xs text-slate-500">{row.departmentName}</p>
-                            )}
+                            <p className="truncate text-xs text-slate-500">
+                              <span className="font-semibold tabular-nums text-slate-400">#{row.ticketNumber ?? "—"}</span>
+                              {row.departmentName && <span> · {row.departmentName}</span>}
+                            </p>
                           </TableCell>
-                          <TableCell className="hidden max-w-[200px] px-4 py-3 text-sm text-slate-600 md:table-cell">
+                          <TableCell className="hidden max-w-[180px] px-3 py-1.5 text-sm text-slate-600 md:table-cell">
                             <span className="block truncate">{row.customerName || "—"}</span>
                           </TableCell>
-                          <TableCell className="px-4 py-3">
-                            <div className="flex flex-col items-start gap-1.5">
+                          <TableCell className="px-3 py-1.5">
+                            <div className="flex items-center gap-2">
                               <EffortStageProgress status={row.status} variant="compact" />
                               <EffortStatusBadge status={row.status} label={row.statusText} />
                             </div>
                           </TableCell>
-                          <TableCell className="hidden max-w-[200px] px-4 py-3 text-sm text-slate-600 lg:table-cell">
+                          <TableCell className="hidden max-w-[180px] px-3 py-1.5 text-sm text-slate-600 lg:table-cell">
                             <span className="block truncate">
                               {isApprovedQueue ? row.customerApprovedByUserName || "—" : getEffortWaitingOn(row)}
                             </span>
                           </TableCell>
-                          <TableCell className="hidden whitespace-nowrap px-4 py-3 text-sm text-slate-600 md:table-cell">
-                            <span title={formatDateTime(dateValue)}>{formatRelativeDays(dateValue)}</span>
+                          <TableCell className="whitespace-nowrap px-3 py-1.5 text-right">
+                            <p className={cn("text-sm font-semibold tabular-nums", getWaitingToneClass(daysSinceSent))}>
+                              {daysSinceSent === null ? "—" : `${daysSinceSent} gün`}
+                            </p>
+                            <p className="text-xs text-slate-400" title={formatDateTime(row.sentAt)}>
+                              {formatDateOnly(row.sentAt)}
+                            </p>
                           </TableCell>
-                          <TableCell className="px-4 py-3 text-right text-sm font-semibold tabular-nums text-slate-800">
+                          <TableCell className="px-3 py-1.5 text-right text-sm font-semibold tabular-nums text-slate-800">
                             {formatManDays(row.totalInvoiceHours)}
                           </TableCell>
                         </TableRow>

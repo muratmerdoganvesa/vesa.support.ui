@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
-  formatRelativeDays,
+  getDaysSince,
   getEffortStageIndex,
   getEffortStatusDisplay,
   getEffortWaitingOn,
+  getWaitingToneClass,
   isEffortReturned,
 } from "./shared";
 import { TicketEffortStatus } from "./types";
@@ -72,17 +73,25 @@ describe("getEffortWaitingOn", () => {
   });
 });
 
-describe("formatRelativeDays", () => {
+describe("getDaysSince", () => {
   const now = new Date("2026-12-06T12:00:00");
 
-  it("formats calendar day differences in Turkish", () => {
-    expect(formatRelativeDays("2026-12-06T08:00:00", now)).toBe("Bugün");
-    expect(formatRelativeDays("2026-12-05T23:00:00", now)).toBe("Dün");
-    expect(formatRelativeDays("2026-12-01T09:00:00", now)).toBe("5 gün önce");
+  it("counts calendar days since the given date", () => {
+    expect(getDaysSince("2026-12-06T08:00:00", now)).toBe(0);
+    expect(getDaysSince("2026-12-05T23:00:00", now)).toBe(1);
+    expect(getDaysSince("2026-11-24T09:00:00", now)).toBe(12);
   });
 
-  it("returns a dash for missing or invalid dates", () => {
-    expect(formatRelativeDays(null, now)).toBe("—");
-    expect(formatRelativeDays("not-a-date", now)).toBe("—");
+  it("returns null for missing or invalid dates", () => {
+    expect(getDaysSince(null, now)).toBeNull();
+    expect(getDaysSince("not-a-date", now)).toBeNull();
+  });
+});
+
+describe("getWaitingToneClass", () => {
+  it("escalates the colour as waiting time grows", () => {
+    expect(getWaitingToneClass(1)).toBe("text-slate-700");
+    expect(getWaitingToneClass(3)).toBe("text-amber-600");
+    expect(getWaitingToneClass(7)).toBe("text-rose-600");
   });
 });

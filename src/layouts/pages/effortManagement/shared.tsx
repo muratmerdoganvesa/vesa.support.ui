@@ -43,14 +43,25 @@ export const formatManDays = (hours?: number | null): string => {
   });
 };
 
-export const formatRelativeDays = (value?: string | null, now: Date = new Date()): string => {
+export const getDaysSince = (value?: string | null, now: Date = new Date()): number | null => {
+  if (!value) return null;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  return Math.max(0, differenceInCalendarDays(now, date));
+};
+
+export const formatDateOnly = (value?: string | null): string => {
   if (!value) return "—";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "—";
-  const days = differenceInCalendarDays(now, date);
-  if (days <= 0) return "Bugün";
-  if (days === 1) return "Dün";
-  return `${days} gün önce`;
+  return format(date, "dd MMM yyyy", { locale: tr });
+};
+
+export const getWaitingToneClass = (days: number | null): string => {
+  if (days === null) return "text-slate-400";
+  if (days >= 7) return "text-rose-600";
+  if (days >= 3) return "text-amber-600";
+  return "text-slate-700";
 };
 
 export type EffortStage = "entry" | "manager" | "customer" | "approved";
