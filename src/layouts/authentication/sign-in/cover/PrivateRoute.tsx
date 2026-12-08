@@ -5,6 +5,7 @@ import React, { useEffect, useState } from "react";
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { usePlatform } from "platform";
 import { isReAuthOpen, subscribeReAuth } from "utils/reAuthGate";
+import { getNormalizedPath, hasMenuAccess } from "./privateRouteAccess";
 
 const PrivateRoute: React.FC = () => {
   const location = useLocation();
@@ -55,11 +56,10 @@ const PrivateRoute: React.FC = () => {
     }
   );
 
-  const normalizedPath = "/" + currentPath.split("/").slice(1, 2).join("/");
-  const normalizeUrl = (url: string) => "/" + url.split("/").slice(1, 2).join("/");
-
-  const hasAccess = permissions.some(
-    (permission) => normalizeUrl(permission.href) === normalizedPath
+  const normalizedPath = getNormalizedPath(currentPath);
+  const hasAccess = hasMenuAccess(
+    currentPath,
+    permissions.map((permission) => permission.href)
   );
 
   if (!accessToken && !reAuthOpen) {
