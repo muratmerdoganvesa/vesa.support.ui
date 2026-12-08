@@ -318,7 +318,6 @@ export default function App() {
       
         
           <Route path="/" element={<Navigate to="/profile/profile-overview" replace />} />
-          <Route path="*" element={<Navigate to="/profile/profile-overview" replace />} />
           <Route path="/activityCenter" element={<ActivityCenterPage />} />
           <Route path="/activityRuleManagement" element={<ActivityRuleManagement />} />
           <Route path="/activityPeriodManagement" element={<ActivityPeriodManagement />} />
@@ -379,6 +378,9 @@ export default function App() {
             <Route path="/userTasks" element={<UserTasks />} />
             <Route path="/userProjects" element={<UserProjects />} />
             <Route path="/kanban" element={<KanbanPage />} />
+            <Route path="/kanban/card/:cardId" element={<KanbanPage />} />
+            <Route path="/board/:boardKey" element={<KanbanPage />} />
+            <Route path="/board/:boardKey/card/:cardId" element={<KanbanPage />} />
             <Route path="/ticketProjectProgress" element={<TicketProjectProgress />} />
             <Route path="/formAuth" element={<FormAuth />} />
             <Route path="/formAuth/detail" element={<FormAuthDetail />} />
@@ -416,8 +418,8 @@ export default function App() {
           {/* <Route path="/mmessages" element={<ChatPage />} /> */}
           {/* </Route> */}
 
-          {/* Tüm Eşleşmeyen URL'ler için Yönlendirme */}
-          {/* <Route path="*" element={<Navigate to="/dashboards/analytics" replace />} /> */}
+          {/* Keep catch-all last so deep links like /board/.../card/:id are not swallowed */}
+          <Route path="*" element={<Navigate to="/profile/profile-overview" replace />} />
         </Routes>
       </Suspense>
 
