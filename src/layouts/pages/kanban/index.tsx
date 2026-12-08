@@ -1,5 +1,5 @@
 ﻿import { useEffect, useRef, useState, useCallback, useMemo } from "react";
-import { useLocation } from "react-router-dom";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import DashboardLayout from "examples/LayoutContainers/DashboardLayout";
 import DashboardNavbar from "examples/Navbars/DashboardNavbar";
 import { KANBAN_COLUMNS, TYPE_OPTIONS, STATUS_OPTIONS, PRIORITY_OPTIONS, getStatusLabel } from "./types/kanban.types";
@@ -28,6 +28,7 @@ import getConfiguration from "confiuration";
 import { useAlert } from "../hooks/useAlert";
 import { useBusy } from "../hooks/useBusy";
 import { formatDate, isGuid } from "./utils/kanbanHelpers";
+import { getBoardBasePath, getCardDeepLinkPath } from "./utils/deepLinkHelpers";
 import {
   Plus,
   Search,
@@ -436,7 +437,14 @@ type ViewContext = "single" | "all-projects" | "no-project";
 
 function KanbanPage() {
   const location = useLocation();
+  const navigate = useNavigate();
+  const { cardId: routeCardId } = useParams<{ boardKey?: string; cardId?: string }>();
+  const [searchParams] = useSearchParams();
   const selectedRadioRef = useRef<number>(2);
+  const deepLinkOpenedRef = useRef<string | null>(null);
+  const [boardReady, setBoardReady] = useState(false);
+
+  const deepLinkCardId = routeCardId || searchParams.get("cardId") || undefined;
 
   // ── Project filter dialog state ───────────────────────────────────────────
   const [projectFilterOpen, setProjectFilterOpen] = useState(false);
@@ -524,8 +532,14 @@ function KanbanPage() {
       const proj = location.state.selectedTicketProject as TicketProjectsListDto;
       setSelectedTicketProject(proj);
       if (proj?.id) setCurrentProjectFilter(proj.id);
+      return;
     }
-  }, [location.state]);
+
+    const projectIdFromQuery = searchParams.get("projectId");
+    if (projectIdFromQuery) {
+      setCurrentProjectFilter(projectIdFromQuery);
+    }
+  }, [location.state, searchParams]);
 
   // ── Permissions + current user identity ──────────────────────────────────
 
@@ -782,7 +796,7 @@ function KanbanPage() {
     setDialogOpen(true);
   };
 
-  const openEditDialog = (card: KanbanTasksListDtoFixed) => {
+  const openEditDialog = (card: KanbanTasksListDtoFixed, options?: { syncUrl?: boolean }) => {
     setDialogForm({
       Status: card.Status || "Backlog",
       Type: card.Type || "Task",
@@ -801,6 +815,29 @@ function KanbanPage() {
     setDialogErrors({});
     setDialogMode("edit");
     setDialogOpen(true);
+
+    if (card.Id) {
+      deepLinkOpenedRef.current = card.Id;
+      if (options?.syncUrl !== false) {
+        const target = getCardDeepLinkPath(location.pathname, card.Id);
+        if (location.pathname !== target) {
+          navigate(target, { replace: true });
+        }
+      }
+    }
+  };
+
+  const handleDialogOpenChange = (open: boolean) => {
+    setDialogOpen(open);
+    if (open) return;
+
+    deepLinkOpenedRef.current = null;
+    if (!deepLinkCardId && !location.pathname.includes("/card/")) return;
+
+    const basePath = getBoardBasePath(location.pathname);
+    if (location.pathname !== basePath) {
+      navigate(basePath, { replace: true });
+    }
   };
 
   const validateDialogForm = () => {
@@ -837,13 +874,13 @@ function KanbanPage() {
         ...dialogForm,
       } as KanbanTasksListDtoFixed);
     }
-    setDialogOpen(false);
+    handleDialogOpenChange(false);
   };
 
   const handleDialogDelete = async () => {
     if (!editCardId || !isGuid(editCardId)) return;
     await deleteKanbanData(editCardId);
-    setDialogOpen(false);
+    handleDialogOpenChange(false);
   };
 
   // ── Project filter dialog handler ─────────────────────────────────────────
@@ -966,10 +1003,59 @@ function KanbanPage() {
       dispatchBusy({ isBusy: true });
       await Promise.all([fetchUsers(false), fetchedKanbanData(false, null)]);
       dispatchBusy({ isBusy: false });
+      setBoardReady(true);
     };
     fetchData();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // ── Open task dialog from /board/.../card/:cardId (or ?cardId=) deep-links ─
+
+  useEffect(() => {
+    if (!boardReady || !deepLinkCardId) return;
+    if (deepLinkOpenedRef.current === deepLinkCardId) return;
+
+    let cancelled = false;
+
+    const openDeepLinkedCard = async () => {
+      let card = allData.find((item) => item.Id === deepLinkCardId);
+
+      if (!card) {
+        try {
+          const api = new KanbanApi(getConfiguration());
+          const response = await api.apiKanbanIdGet(deepLinkCardId);
+          if (response.data) {
+            card = mapKanbanItem(response.data);
+          }
+        } catch (error) {
+          console.error("Error loading deep-linked kanban card:", error);
+        }
+      }
+
+      if (cancelled) return;
+
+      if (!card) {
+        deepLinkOpenedRef.current = deepLinkCardId;
+        dispatchAlert({
+          message: "Görev bulunamadı veya erişim yetkiniz yok.",
+          type: "Error",
+        });
+        const basePath = getBoardBasePath(location.pathname);
+        if (location.pathname !== basePath) {
+          navigate(basePath, { replace: true });
+        }
+        return;
+      }
+
+      openEditDialog(card, { syncUrl: false });
+    };
+
+    void openDeepLinkedCard();
+    return () => {
+      cancelled = true;
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [boardReady, deepLinkCardId, allData]);
 
   useEffect(() => {
     applyFilters(currentFilter, searchTerm, currentPriorityFilter, currentAssigneeFilter, currentProjectFilter, currentDueDateFilter, effectiveDepartmentFilter);
@@ -1666,7 +1752,7 @@ function KanbanPage() {
       {/* ── Task Dialog ── */}
       <KanbanTaskDialog
         open={dialogOpen}
-        onOpenChange={setDialogOpen}
+        onOpenChange={handleDialogOpenChange}
         mode={dialogMode}
         form={dialogForm}
         setForm={setDialogForm}
