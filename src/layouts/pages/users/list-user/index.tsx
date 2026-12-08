@@ -4,6 +4,7 @@ import { Button } from "components/ui/button";
 import { Input } from "components/ui/input";
 import { Label } from "components/ui/label";
 import { Badge } from "components/ui/badge";
+import { Checkbox } from "components/ui/checkbox";
 import {
   Select,
   SelectContent,
@@ -35,6 +36,7 @@ import {
   LayoutGrid,
   Mail,
   Clock,
+  Ban,
 } from "lucide-react";
 
 const FILTER_ALL = "__all__";
@@ -88,6 +90,7 @@ function DataTables(): JSX.Element {
   const [uniqueCompanies, setUniqueCompanies] = useState<string[]>([]);
   const [tableSearch, setTableSearch] = useState("");
   const [pageIndex, setPageIndex] = useState(0);
+  const [showBlocked, setShowBlocked] = useState(false);
 
   useEffect(() => { fetchDetail(); }, []);
 
@@ -102,9 +105,10 @@ function DataTables(): JSX.Element {
     rows.filter((row) => {
       const deptOk = !filters.department || row.departmentText === filters.department;
       const compOk = !filters.company || row.workCompanyText === filters.company;
-      return deptOk && compOk;
+      const blockedOk = showBlocked || row.isBlocked !== true;
+      return deptOk && compOk && blockedOk;
     }),
-    [rows, filters],
+    [rows, filters, showBlocked],
   );
 
   const searchFilteredRows = useMemo(() => {
@@ -115,7 +119,7 @@ function DataTables(): JSX.Element {
     );
   }, [filteredRows, tableSearch]);
 
-  useEffect(() => { setPageIndex(0); }, [filters.department, filters.company, tableSearch]);
+  useEffect(() => { setPageIndex(0); }, [filters.department, filters.company, tableSearch, showBlocked]);
 
   const totalPages = Math.max(1, Math.ceil(searchFilteredRows.length / PAGE_SIZE));
   const safePage  = Math.min(pageIndex, totalPages - 1);
@@ -216,21 +220,37 @@ function DataTables(): JSX.Element {
                 </Select>
               </div>
 
-              {/* Search — spans 2 cols on large */}
+              {/* Search + blocked include */}
               <div className="space-y-1.5 lg:col-span-2">
                 <Label htmlFor="table-search" className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                   <Search className="size-3.5" />
                   Arama
                 </Label>
-                <div className="relative">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                  <Input
-                    id="table-search"
-                    className="h-10 pl-9"
-                    placeholder="İsim, e-posta, şirket…"
-                    value={tableSearch}
-                    onChange={(e) => setTableSearch(e.target.value)}
-                  />
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                  <div className="relative min-w-0 flex-1">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input
+                      id="table-search"
+                      className="h-10 pl-9"
+                      placeholder="İsim, e-posta, şirket…"
+                      value={tableSearch}
+                      onChange={(e) => setTableSearch(e.target.value)}
+                    />
+                  </div>
+                  <div className="flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-md border border-border/60 px-3">
+                    <Checkbox
+                      id="filter-show-blocked"
+                      checked={showBlocked}
+                      onCheckedChange={(checked) => setShowBlocked(checked === true)}
+                      aria-label="Bloklanmış kişileri dahil et"
+                    />
+                    <Label
+                      htmlFor="filter-show-blocked"
+                      className="cursor-pointer text-sm font-medium text-foreground"
+                    >
+                      Bloklanmış kişileri dahil et
+                    </Label>
+                  </div>
                 </div>
               </div>
             </div>
@@ -284,9 +304,17 @@ function DataTables(): JSX.Element {
                       <TableCell className="py-3 pl-4 align-middle">
                         <div className="flex items-center gap-3">
                           <UserAvatar firstName={row.firstName as string} lastName={row.lastName as string} />
-                          <span className="truncate text-sm font-semibold leading-none text-foreground">
-                            {`${row.firstName ?? ""} ${row.lastName ?? ""}`.trim() || "—"}
-                          </span>
+                          <div className="flex min-w-0 flex-col gap-1">
+                            <span className="truncate text-sm font-semibold leading-none text-foreground">
+                              {`${row.firstName ?? ""} ${row.lastName ?? ""}`.trim() || "—"}
+                            </span>
+                            {row.isBlocked === true && (
+                              <Badge variant="destructive" className="w-fit gap-1 px-1.5 py-0 text-[10px]">
+                                <Ban className="size-2.5" />
+                                Bloklu
+                              </Badge>
+                            )}
+                          </div>
                         </div>
                       </TableCell>
 
