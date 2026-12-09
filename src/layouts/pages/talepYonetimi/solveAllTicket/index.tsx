@@ -22,6 +22,7 @@ import {
   TooltipTrigger,
 } from "components/ui/tooltip";
 import { Popover, PopoverAnchor, PopoverContent } from "components/ui/popover";
+import { Dialog, DialogContent } from "components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "components/ui/tabs";
 import {
   Table,
@@ -653,60 +654,13 @@ function SolveAllTicket() {
             </Popover>
 
             {canShowEffortRequest(row.original) && (
-              <Popover
-                open={grantAccessTicket?.id === row.original.id}
-                onOpenChange={(nextOpen) => {
-                  if (nextOpen) {
-                    handleGrantAccessOpen(row.original);
-                    return;
-                  }
-                  if (grantAccessIdRef.current !== row.original.id) return;
-                  handleGrantAccessClose();
-                }}
+              <ActionBtn
+                tooltip="Efor İste"
+                disabled={panelBusy}
+                onClick={() => handleGrantAccessOpen(row.original)}
               >
-                <PopoverAnchor asChild>
-                  <span className="inline-flex">
-                    <ActionBtn
-                      tooltip="Efor İste"
-                      disabled={panelBusy}
-                      onClick={() => handleGrantAccessOpen(row.original)}
-                    >
-                      <Timer className="w-3.5 h-3.5" />
-                    </ActionBtn>
-                  </span>
-                </PopoverAnchor>
-                {grantAccessTicket?.id === row.original.id && (
-                  <PopoverContent
-                    align="start"
-                    side="bottom"
-                    sideOffset={8}
-                    collisionPadding={{ top: 80, right: 16, bottom: 16, left: 16 }}
-                    sticky="always"
-                    style={{
-                      width: "min(520px, calc(100vw - 1.5rem))",
-                      maxWidth: "calc(100vw - 1.5rem)",
-                      maxHeight: "var(--radix-popover-content-available-height)",
-                    }}
-                    className="z-[1300] w-[520px]! max-w-[calc(100vw-1.5rem)]! overflow-y-auto p-0 shadow-lg"
-                    onOpenAutoFocus={(event) => event.preventDefault()}
-                    onInteractOutside={(event) => {
-                      if (grantAccessBusy) event.preventDefault();
-                    }}
-                    onEscapeKeyDown={(event) => {
-                      if (grantAccessBusy) event.preventDefault();
-                    }}
-                  >
-                    <GrantTicketAccessPanel
-                      ticket={grantAccessTicket}
-                      onClose={handleGrantAccessClose}
-                      onGranted={handleGrantAccessDone}
-                      onTicketStatusChange={handleEffortTicketStatusChange}
-                      onEffortEnterChange={handleEffortEnterChange}
-                      onBusyChange={setGrantAccessBusy}
-                    />
-                  </PopoverContent>
-                )}
-              </Popover>
+                <Timer className="w-3.5 h-3.5" />
+              </ActionBtn>
             )}
           </div>
         );
@@ -917,6 +871,36 @@ function SolveAllTicket() {
       </TooltipProvider>
 
       
+
+      {/* ── Efor İste Dialog ── */}
+      <Dialog
+        open={Boolean(grantAccessTicket)}
+        onOpenChange={(open) => {
+          if (!open && !grantAccessBusy) handleGrantAccessClose();
+        }}
+      >
+        <DialogContent
+          showCloseButton={false}
+          onInteractOutside={(event) => {
+            if (grantAccessBusy) event.preventDefault();
+          }}
+          onEscapeKeyDown={(event) => {
+            if (grantAccessBusy) event.preventDefault();
+          }}
+          className="max-h-[90vh] max-w-[560px] overflow-y-auto rounded-2xl border-slate-200 p-0 shadow-xl"
+        >
+          {grantAccessTicket && (
+            <GrantTicketAccessPanel
+              ticket={grantAccessTicket}
+              onClose={handleGrantAccessClose}
+              onGranted={handleGrantAccessDone}
+              onTicketStatusChange={handleEffortTicketStatusChange}
+              onEffortEnterChange={handleEffortEnterChange}
+              onBusyChange={setGrantAccessBusy}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
 
       {/* ── History Dialogs ── */}
       {historyDialogOpen && (
