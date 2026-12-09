@@ -107,7 +107,7 @@ const ApprovalDecisionDialog = ({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-w-lg rounded-2xl border-slate-200 p-0 overflow-hidden shadow-xl">
+      <DialogContent className="sm:max-w-lg rounded-2xl border-slate-200 p-0 overflow-hidden shadow-xl">
         <DialogHeader className="px-5 pt-5 pb-3.5 border-b border-slate-100 bg-slate-50/70">
           <div className="flex items-center gap-2.5 pr-6">
             <div
