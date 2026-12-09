@@ -15,13 +15,18 @@ import {
   AlertDialogMedia,
   AlertDialogTitle,
 } from "components/ui/alert-dialog";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "components/ui/tooltip";
+import { TooltipProvider } from "components/ui/tooltip";
 import { Popover, PopoverAnchor, PopoverContent } from "components/ui/popover";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
+} from "components/ui/dropdown-menu";
 import { Dialog, DialogContent } from "components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "components/ui/tabs";
 import {
@@ -37,6 +42,7 @@ import {
   Search,
   Pencil,
   Eye,
+  MoreHorizontal,
   Zap,
   UserCheck,
   Timer,
@@ -86,41 +92,14 @@ interface ColumnDef {
 // Primitive sub-components (identical to allTickets)
 // ---------------------------------------------------------------------------
 
-const Tip = ({ label, children }: { label: string; children: React.ReactNode }) => (
-  <Tooltip delayDuration={150}>
-    <TooltipTrigger asChild>{children}</TooltipTrigger>
-    <TooltipContent sideOffset={6}>{label}</TooltipContent>
-  </Tooltip>
-);
-
-interface ActionBtnProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
-  tooltip: string;
-  variant?: "default" | "danger";
-}
-
-const ActionBtn = ({ tooltip, variant = "default", className, children, ...props }: ActionBtnProps) => (
-  <Tip label={tooltip}>
-    <button
-      type="button"
-      aria-label={tooltip}
-      className={cn(
-        "inline-flex items-center justify-center rounded-lg w-7 h-7 transition-all duration-150",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1",
-        variant === "danger"
-          ? "text-rose-400 hover:bg-rose-50 hover:text-rose-600 focus-visible:ring-rose-300"
-          : "text-slate-400 hover:bg-slate-100 hover:text-slate-700 focus-visible:ring-slate-300",
-        className
-      )}
-      {...props}
-    >
-      {children}
-    </button>
-  </Tip>
-);
-
 // ---------------------------------------------------------------------------
 // Table
 // ---------------------------------------------------------------------------
+
+type RowPanel = "quick" | "approval";
+
+const ROW_ACTION_BUTTON_CLASS =
+  "inline-flex h-7 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2 text-xs font-medium text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-300 disabled:opacity-40";
 
 const EmptyState = () => (
   <div className="flex flex-col items-center justify-center py-20 gap-3">
@@ -507,69 +486,121 @@ function SolveAllTicket() {
     {
       accessor: "actions",
       header: t("ns1:TicketPage.TicketTablePage.TableColumnProps.Islemler"),
-      className: "w-64 sticky left-0 bg-white group-hover:bg-blue-50/30",
+      className: "w-48 sticky left-0 bg-white group-hover:bg-blue-50/30",
       cell: ({ row }) => {
         const { id, workFlowHeadId } = row.original;
         const panelBusy = quickUpdateBusy || submitApprovalBusy || grantAccessBusy;
+        const openPanel: RowPanel | null =
+          quickUpdateTicket?.id === id
+            ? "quick"
+            : submitApprovalTicket?.id === id
+              ? "approval"
+              : null;
         const openInTab = (review: boolean) => {
           sessionStorage.setItem("ticketId", id);
           sessionStorage.setItem("review", String(review));
           window.open("/solveAllTicket/solveTicket", "_blank");
         };
+        const handleRowPanelOpenChange = (nextOpen: boolean) => {
+          if (nextOpen) return;
+          if (openPanel === "quick" && quickUpdateIdRef.current === id) {
+            handleQuickUpdateClose();
+          }
+          if (openPanel === "approval" && submitApprovalIdRef.current === id) {
+            handleSubmitApprovalClose();
+          }
+        };
 
         return (
-          <div className="flex flex-nowrap items-center gap-0.5">
-            <ActionBtn
-              tooltip={t("ns1:TicketPage.TicketTablePage.OnayGecmisi")}
-              onClick={() => { setSelectedAprHis(workFlowHeadId); setAprHistoryOpen(true); }}
-            >
-              <History className="w-3.5 h-3.5" />
-            </ActionBtn>
-
-            <ActionBtn
-              tooltip={t("ns1:TicketPage.TicketTablePage.TalepGecmisi")}
-              onClick={() => { setSelectedTicket(id); setHistoryDialogOpen(true); }}
-            >
-              <Search className="w-3.5 h-3.5" />
-            </ActionBtn>
-
-            <ActionBtn
-              tooltip={t("ns1:TicketPage.TicketTablePage.Incele")}
+          <div className="flex flex-nowrap items-center gap-1.5">
+            <button
+              type="button"
               onClick={() => openInTab(true)}
+              className={ROW_ACTION_BUTTON_CLASS}
             >
-              <Eye className="w-3.5 h-3.5" />
-            </ActionBtn>
-
-            <ActionBtn
-              tooltip="Talebi Düzenle"
+              <Eye className="h-3.5 w-3.5" aria-hidden />
+              {t("ns1:TicketPage.TicketTablePage.Incele")}
+            </button>
+            <button
+              type="button"
               onClick={() => openInTab(false)}
+              aria-label="Talebi Düzenle"
+              className={ROW_ACTION_BUTTON_CLASS}
             >
-              <Pencil className="w-3.5 h-3.5" />
-            </ActionBtn>
+              <Pencil className="h-3.5 w-3.5" aria-hidden />
+              Düzenle
+            </button>
 
-            <Popover
-              open={quickUpdateTicket?.id === row.original.id}
-              onOpenChange={(nextOpen) => {
-                if (nextOpen) {
-                  handleQuickUpdateOpen(row.original);
-                  return;
-                }
-                if (quickUpdateIdRef.current !== row.original.id) return;
-                handleQuickUpdateClose();
-              }}
-            >
+            <Popover open={openPanel !== null} onOpenChange={handleRowPanelOpenChange}>
               <PopoverAnchor asChild>
-                <span className="inline-flex">
-                  <ActionBtn
-                    tooltip="Hızlı Güncelle"
-                    disabled={panelBusy}
-                    onClick={() => handleQuickUpdateOpen(row.original)}
-                  >
-                    <Zap className="w-3.5 h-3.5" />
-                  </ActionBtn>
-                </span>
+                <div className="inline-flex">
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <button
+                        type="button"
+                        aria-label="Diğer işlemler"
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-300"
+                      >
+                        <MoreHorizontal className="h-4 w-4" aria-hidden />
+                      </button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-52">
+                      <DropdownMenuItem
+                        disabled={panelBusy}
+                        onSelect={() => handleQuickUpdateOpen(row.original)}
+                      >
+                        <Zap className="h-4 w-4" aria-hidden />
+                        Hızlı Güncelle
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        disabled={panelBusy}
+                        onSelect={() => handleSubmitApprovalOpen(row.original)}
+                      >
+                        <UserCheck className="h-4 w-4" aria-hidden />
+                        Onaya Sun
+                      </DropdownMenuItem>
+                      {canShowEffortRequest(row.original) && (
+                        <DropdownMenuItem
+                          disabled={panelBusy}
+                          onSelect={() => handleGrantAccessOpen(row.original)}
+                        >
+                          <Timer className="h-4 w-4" aria-hidden />
+                          Efor İste
+                        </DropdownMenuItem>
+                      )}
+                      <DropdownMenuSeparator />
+                      <DropdownMenuSub>
+                        <DropdownMenuSubTrigger>
+                          <History className="h-4 w-4" aria-hidden />
+                          Geçmiş
+                        </DropdownMenuSubTrigger>
+                        <DropdownMenuSubContent>
+                          <DropdownMenuItem
+                            onSelect={() => {
+                              setSelectedAprHis(workFlowHeadId);
+                              setAprHistoryOpen(true);
+                            }}
+                          >
+                            <History className="h-4 w-4" aria-hidden />
+                            Onay Geçmişi
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onSelect={() => {
+                              setSelectedTicket(id);
+                              setHistoryDialogOpen(true);
+                            }}
+                          >
+                            <Search className="h-4 w-4" aria-hidden />
+                            Talep Geçmişi
+                          </DropdownMenuItem>
+                        </DropdownMenuSubContent>
+                      </DropdownMenuSub>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
               </PopoverAnchor>
-              {quickUpdateTicket?.id === row.original.id && (
+
+              {openPanel === "quick" && (
                 <PopoverContent
                   align="start"
                   side="bottom"
@@ -598,31 +629,8 @@ function SolveAllTicket() {
                   />
                 </PopoverContent>
               )}
-            </Popover>
 
-            <Popover
-              open={submitApprovalTicket?.id === row.original.id}
-              onOpenChange={(nextOpen) => {
-                if (nextOpen) {
-                  handleSubmitApprovalOpen(row.original);
-                  return;
-                }
-                if (submitApprovalIdRef.current !== row.original.id) return;
-                handleSubmitApprovalClose();
-              }}
-            >
-              <PopoverAnchor asChild>
-                <span className="inline-flex">
-                  <ActionBtn
-                    tooltip="Onaya Sun"
-                    disabled={panelBusy}
-                    onClick={() => handleSubmitApprovalOpen(row.original)}
-                  >
-                    <UserCheck className="w-3.5 h-3.5" />
-                  </ActionBtn>
-                </span>
-              </PopoverAnchor>
-              {submitApprovalTicket?.id === row.original.id && (
+              {openPanel === "approval" && (
                 <PopoverContent
                   align="start"
                   side="bottom"
@@ -652,16 +660,6 @@ function SolveAllTicket() {
                 </PopoverContent>
               )}
             </Popover>
-
-            {canShowEffortRequest(row.original) && (
-              <ActionBtn
-                tooltip="Efor İste"
-                disabled={panelBusy}
-                onClick={() => handleGrantAccessOpen(row.original)}
-              >
-                <Timer className="w-3.5 h-3.5" />
-              </ActionBtn>
-            )}
           </div>
         );
       },
