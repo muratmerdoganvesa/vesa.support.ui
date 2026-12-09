@@ -16,7 +16,6 @@ import {
   AlertDialogTitle,
 } from "components/ui/alert-dialog";
 import { TooltipProvider } from "components/ui/tooltip";
-import { Popover, PopoverAnchor, PopoverContent } from "components/ui/popover";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -95,8 +94,6 @@ interface ColumnDef {
 // ---------------------------------------------------------------------------
 // Table
 // ---------------------------------------------------------------------------
-
-type RowPanel = "quick" | "approval";
 
 const ROW_ICON_BUTTON_CLASS =
   "inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-300 disabled:opacity-40";
@@ -490,25 +487,10 @@ function SolveAllTicket() {
       cell: ({ row }) => {
         const { id, workFlowHeadId } = row.original;
         const panelBusy = quickUpdateBusy || submitApprovalBusy || grantAccessBusy;
-        const openPanel: RowPanel | null =
-          quickUpdateTicket?.id === id
-            ? "quick"
-            : submitApprovalTicket?.id === id
-              ? "approval"
-              : null;
         const openInTab = (review: boolean) => {
           sessionStorage.setItem("ticketId", id);
           sessionStorage.setItem("review", String(review));
           window.open("/solveAllTicket/solveTicket", "_blank");
-        };
-        const handleRowPanelOpenChange = (nextOpen: boolean) => {
-          if (nextOpen) return;
-          if (openPanel === "quick" && quickUpdateIdRef.current === id) {
-            handleQuickUpdateClose();
-          }
-          if (openPanel === "approval" && submitApprovalIdRef.current === id) {
-            handleSubmitApprovalClose();
-          }
         };
 
         return (
@@ -532,135 +514,69 @@ function SolveAllTicket() {
               <Pencil className="h-3.5 w-3.5" aria-hidden />
             </button>
 
-            <Popover open={openPanel !== null} onOpenChange={handleRowPanelOpenChange}>
-              <PopoverAnchor asChild>
-                <div className="inline-flex">
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <button
-                        type="button"
-                        aria-label="Diğer işlemler"
-                        className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-300"
-                      >
-                        <MoreHorizontal className="h-4 w-4" aria-hidden />
-                      </button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-52">
-                      <DropdownMenuItem
-                        disabled={panelBusy}
-                        onSelect={() => handleQuickUpdateOpen(row.original)}
-                      >
-                        <Zap className="h-4 w-4" aria-hidden />
-                        Hızlı Güncelle
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
-                        disabled={panelBusy}
-                        onSelect={() => handleSubmitApprovalOpen(row.original)}
-                      >
-                        <UserCheck className="h-4 w-4" aria-hidden />
-                        Onaya Sun
-                      </DropdownMenuItem>
-                      {canShowEffortRequest(row.original) && (
-                        <DropdownMenuItem
-                          disabled={panelBusy}
-                          onSelect={() => handleGrantAccessOpen(row.original)}
-                        >
-                          <Timer className="h-4 w-4" aria-hidden />
-                          Efor İste
-                        </DropdownMenuItem>
-                      )}
-                      <DropdownMenuSeparator />
-                      <DropdownMenuSub>
-                        <DropdownMenuSubTrigger>
-                          <History className="h-4 w-4" aria-hidden />
-                          Geçmiş
-                        </DropdownMenuSubTrigger>
-                        <DropdownMenuSubContent>
-                          <DropdownMenuItem
-                            onSelect={() => {
-                              setSelectedAprHis(workFlowHeadId);
-                              setAprHistoryOpen(true);
-                            }}
-                          >
-                            <History className="h-4 w-4" aria-hidden />
-                            Onay Geçmişi
-                          </DropdownMenuItem>
-                          <DropdownMenuItem
-                            onSelect={() => {
-                              setSelectedTicket(id);
-                              setHistoryDialogOpen(true);
-                            }}
-                          >
-                            <Search className="h-4 w-4" aria-hidden />
-                            Talep Geçmişi
-                          </DropdownMenuItem>
-                        </DropdownMenuSubContent>
-                      </DropdownMenuSub>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </div>
-              </PopoverAnchor>
-
-              {openPanel === "quick" && (
-                <PopoverContent
-                  align="start"
-                  side="bottom"
-                  sideOffset={8}
-                  collisionPadding={{ top: 80, right: 16, bottom: 16, left: 16 }}
-                  sticky="always"
-                  style={{
-                    width: "min(920px, calc(100vw - 1.5rem))",
-                    maxWidth: "calc(100vw - 1.5rem)",
-                    maxHeight: "var(--radix-popover-content-available-height)",
-                  }}
-                  className="z-[1300] w-[920px]! max-w-[calc(100vw-1.5rem)]! overflow-y-auto p-0 shadow-lg"
-                  onOpenAutoFocus={(event) => event.preventDefault()}
-                  onInteractOutside={(event) => {
-                    if (quickUpdateBusy) event.preventDefault();
-                  }}
-                  onEscapeKeyDown={(event) => {
-                    if (quickUpdateBusy) event.preventDefault();
-                  }}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  aria-label="Diğer işlemler"
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-300"
                 >
-                  <QuickUpdatePanel
-                    ticket={quickUpdateTicket}
-                    onClose={handleQuickUpdateClose}
-                    onUpdated={handleQuickUpdated}
-                    onBusyChange={setQuickUpdateBusy}
-                  />
-                </PopoverContent>
-              )}
-
-              {openPanel === "approval" && (
-                <PopoverContent
-                  align="start"
-                  side="bottom"
-                  sideOffset={8}
-                  collisionPadding={{ top: 80, right: 16, bottom: 16, left: 16 }}
-                  sticky="always"
-                  style={{
-                    width: "min(520px, calc(100vw - 1.5rem))",
-                    maxWidth: "calc(100vw - 1.5rem)",
-                    maxHeight: "var(--radix-popover-content-available-height)",
-                  }}
-                  className="z-[1300] w-[520px]! max-w-[calc(100vw-1.5rem)]! overflow-y-auto p-0 shadow-lg"
-                  onOpenAutoFocus={(event) => event.preventDefault()}
-                  onInteractOutside={(event) => {
-                    if (submitApprovalBusy) event.preventDefault();
-                  }}
-                  onEscapeKeyDown={(event) => {
-                    if (submitApprovalBusy) event.preventDefault();
-                  }}
+                  <MoreHorizontal className="h-4 w-4" aria-hidden />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-52">
+                <DropdownMenuItem
+                  disabled={panelBusy}
+                  onSelect={() => handleQuickUpdateOpen(row.original)}
                 >
-                  <SubmitForApprovalPanel
-                    ticket={submitApprovalTicket}
-                    onClose={handleSubmitApprovalClose}
-                    onSubmitted={handleSubmitApprovalDone}
-                    onBusyChange={setSubmitApprovalBusy}
-                  />
-                </PopoverContent>
-              )}
-            </Popover>
+                  <Zap className="h-4 w-4" aria-hidden />
+                  Hızlı Güncelle
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  disabled={panelBusy}
+                  onSelect={() => handleSubmitApprovalOpen(row.original)}
+                >
+                  <UserCheck className="h-4 w-4" aria-hidden />
+                  Onaya Sun
+                </DropdownMenuItem>
+                {canShowEffortRequest(row.original) && (
+                  <DropdownMenuItem
+                    disabled={panelBusy}
+                    onSelect={() => handleGrantAccessOpen(row.original)}
+                  >
+                    <Timer className="h-4 w-4" aria-hidden />
+                    Efor İste
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuSeparator />
+                <DropdownMenuSub>
+                  <DropdownMenuSubTrigger>
+                    <History className="h-4 w-4" aria-hidden />
+                    Geçmiş
+                  </DropdownMenuSubTrigger>
+                  <DropdownMenuSubContent>
+                    <DropdownMenuItem
+                      onSelect={() => {
+                        setSelectedAprHis(workFlowHeadId);
+                        setAprHistoryOpen(true);
+                      }}
+                    >
+                      <History className="h-4 w-4" aria-hidden />
+                      Onay Geçmişi
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onSelect={() => {
+                        setSelectedTicket(id);
+                        setHistoryDialogOpen(true);
+                      }}
+                    >
+                      <Search className="h-4 w-4" aria-hidden />
+                      Talep Geçmişi
+                    </DropdownMenuItem>
+                  </DropdownMenuSubContent>
+                </DropdownMenuSub>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         );
       },
@@ -870,6 +786,62 @@ function SolveAllTicket() {
       </TooltipProvider>
 
       
+
+      {/* ── Hızlı Güncelle Dialog ── */}
+      <Dialog
+        open={Boolean(quickUpdateTicket)}
+        onOpenChange={(open) => {
+          if (!open && !quickUpdateBusy) handleQuickUpdateClose();
+        }}
+      >
+        <DialogContent
+          showCloseButton={false}
+          onInteractOutside={(event) => {
+            if (quickUpdateBusy) event.preventDefault();
+          }}
+          onEscapeKeyDown={(event) => {
+            if (quickUpdateBusy) event.preventDefault();
+          }}
+          className="max-h-[90vh] sm:max-w-[920px] overflow-y-auto rounded-2xl border-slate-200 p-0 shadow-xl"
+        >
+          {quickUpdateTicket && (
+            <QuickUpdatePanel
+              ticket={quickUpdateTicket}
+              onClose={handleQuickUpdateClose}
+              onUpdated={handleQuickUpdated}
+              onBusyChange={setQuickUpdateBusy}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* ── Onaya Sun Dialog ── */}
+      <Dialog
+        open={Boolean(submitApprovalTicket)}
+        onOpenChange={(open) => {
+          if (!open && !submitApprovalBusy) handleSubmitApprovalClose();
+        }}
+      >
+        <DialogContent
+          showCloseButton={false}
+          onInteractOutside={(event) => {
+            if (submitApprovalBusy) event.preventDefault();
+          }}
+          onEscapeKeyDown={(event) => {
+            if (submitApprovalBusy) event.preventDefault();
+          }}
+          className="max-h-[90vh] sm:max-w-[520px] overflow-y-auto rounded-2xl border-slate-200 p-0 shadow-xl"
+        >
+          {submitApprovalTicket && (
+            <SubmitForApprovalPanel
+              ticket={submitApprovalTicket}
+              onClose={handleSubmitApprovalClose}
+              onSubmitted={handleSubmitApprovalDone}
+              onBusyChange={setSubmitApprovalBusy}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
 
       {/* ── Efor İste Dialog ── */}
       <Dialog
