@@ -1,7 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import { format } from "date-fns";
 import { tr } from "date-fns/locale";
-import { CheckCircle2, Clock, Loader2, Pencil, Plus, Send, Timer, Trash2 } from "lucide-react";
+import {
+  CheckCircle2,
+  Clock,
+  Loader2,
+  Lock,
+  Pencil,
+  Plus,
+  Send,
+  Timer,
+  Trash2,
+} from "lucide-react";
 import { Button } from "components/ui/button";
 import { Input } from "components/ui/input";
 import { Switch } from "components/ui/switch";
@@ -26,7 +36,7 @@ import { cn } from "lib/utils";
 import type { TicketEffortListDto } from "../../types/ticketEffort.types";
 import type { TicketEffortManagementStatusDto } from "layouts/pages/effortManagement/types";
 import { TicketEffortStatus } from "layouts/pages/effortManagement/types";
-import { formatDateTime } from "layouts/pages/effortManagement/shared";
+import { EffortStatusBadge, formatDateTime, formatManDays } from "layouts/pages/effortManagement/shared";
 
 interface EffortListProps {
   efforts: TicketEffortListDto[];
@@ -60,6 +70,82 @@ interface EffortListProps {
 const formatHours = (value: number | null | undefined): string => {
   if (value === null || value === undefined || Number.isNaN(Number(value))) return "—";
   return Number(value).toFixed(2);
+};
+
+const InlineInvoiceInput = ({
+  effort,
+  onSave,
+}: {
+  effort: TicketEffortListDto;
+  onSave: (effort: TicketEffortListDto, invoiceHours: number) => Promise<void>;
+}) => {
+  const initialValue =
+    effort.invoiceHours === null || effort.invoiceHours === undefined
+      ? ""
+      : String(effort.invoiceHours);
+  const [value, setValue] = useState(initialValue);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    setValue(initialValue);
+  }, [initialValue]);
+
+  const commit = async () => {
+    if (saving) return;
+    const trimmed = value.trim();
+    if (trimmed === initialValue) return;
+    if (trimmed === "") {
+      setValue(initialValue);
+      return;
+    }
+    const parsed = Number(trimmed.replace(",", "."));
+    if (Number.isNaN(parsed) || parsed < 0) {
+      setValue(initialValue);
+      return;
+    }
+    try {
+      setSaving(true);
+      await onSave(effort, parsed);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const isMissing = initialValue === "";
+
+  return (
+    <div className="flex items-center gap-1.5">
+      <Input
+        type="number"
+        min="0"
+        step="0.25"
+        inputMode="decimal"
+        value={value}
+        disabled={saving}
+        placeholder="Eksik"
+        aria-label={`${effort.userAppName || "Kayıt"} fatura saati`}
+        onChange={(event) => setValue(event.target.value)}
+        onBlur={() => void commit()}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            void commit();
+          }
+          if (event.key === "Escape") {
+            setValue(initialValue);
+            event.currentTarget.blur();
+          }
+        }}
+        className={cn(
+          "h-8 w-24 rounded-lg px-2 text-sm font-semibold tabular-nums",
+          isMissing
+            ? "border-rose-300 bg-rose-50/60 placeholder:text-rose-400 focus-visible:border-rose-400"
+            : "border-slate-200 bg-white"
+        )}
+      />
+      {saving && <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-slate-400" />}
+    </div>
+  );
 };
 
 const EffortList = ({
@@ -126,12 +212,8 @@ const EffortList = ({
   const isReturnedForEdit = effortSendStatus?.status === TicketEffortStatus.ReturnedToDepartment;
   const isCustomerApproved = effortSendStatus?.status === TicketEffortStatus.CustomerApproved;
   const isProcessLocked =
-    isEffortLockedInApproval ||
-    (Boolean(effortSendStatus?.exists) && !isReturnedForEdit);
-  // Efor onay süreci / müşteri onayı: yönetici ve efor giren için kayıtlar kilitlenir.
-  // Efor giren kişi kendi sürecini tamamladıysa da ekleme/düzenleme kapanır.
-  const isEffortLocked =
-    isProcessLocked || (!isDepartmentManager && isEffortComplated);
+    isEffortLockedInApproval || (Boolean(effortSendStatus?.exists) && !isReturnedForEdit);
+  const isEffortLocked = isProcessLocked || (!isDepartmentManager && isEffortComplated);
 
   const canEditEffort = (effort: TicketEffortListDto) => {
     if (isEffortLocked) return false;
@@ -154,8 +236,7 @@ const EffortList = ({
   };
 
   const showEffortForm = !isEffortLocked && (isDepartmentManager || canEnterEffort);
-  const editingLocksActualHours =
-    Boolean(editingEffort) && !canEditActualHours(editingEffort!);
+  const editingLocksActualHours = Boolean(editingEffort) && !canEditActualHours(editingEffort!);
   const editingRequiresInvoice = Boolean(
     editingEffort && (editingEffort.isOwn ? requireOwnInvoiceHours : showInvoiceColumn)
   );
@@ -183,7 +264,8 @@ const EffortList = ({
   const rowNeedsInvoice = (effort: TicketEffortListDto) =>
     effort.isOwn ? requireOwnInvoiceHours : showInvoiceColumn;
 
-  const hasMissingInvoiceHours = effortsRequiringInvoice.some(isInvoiceHoursMissing);
+  const missingInvoiceCount = effortsRequiringInvoice.filter(isInvoiceHoursMissing).length;
+  const hasMissingInvoiceHours = missingInvoiceCount > 0;
   const isManagerWorkflowApprove = canApproveEffortAsManager;
   const canSendToEffortManager =
     Boolean(onSendToEffortManager) &&
@@ -203,7 +285,7 @@ const EffortList = ({
     }
 
     if (hasMissingInvoiceHours) {
-      setSendError("Efor onayına göndermeden önce tüm efor kayıtlarının fatura saati dolu olmalıdır.");
+      setSendError("Göndermeden önce eksik fatura saatlerini doldurun.");
       return;
     }
 
@@ -274,6 +356,13 @@ const EffortList = ({
     }
   };
 
+  const handleInlineInvoiceSave = async (effort: TicketEffortListDto, nextInvoiceHours: number) => {
+    if (!effort.id) return;
+    const actualHours = Number(effort.effortHours);
+    if (Number.isNaN(actualHours) || actualHours <= 0) return;
+    await onUpdate(effort.id, actualHours, effort.description ?? null, nextInvoiceHours);
+  };
+
   const handleOpenEdit = (effort: TicketEffortListDto) => {
     if (!canEditEffort(effort) || !effort.id) return;
     setEditingEffort(effort);
@@ -307,7 +396,7 @@ const EffortList = ({
       return;
     }
 
-    let invoiceHours: number | undefined;
+    let nextInvoiceHours: number | undefined;
     if (editingRequiresInvoice) {
       const parsedInvoice = Number(editInvoiceHours.replace(",", "."));
       if (!editInvoiceHours.trim() || Number.isNaN(parsedInvoice) || parsedInvoice < 0) {
@@ -315,14 +404,14 @@ const EffortList = ({
         editInvoiceRef.current?.focus();
         return;
       }
-      invoiceHours = parsedInvoice;
+      nextInvoiceHours = parsedInvoice;
     }
 
     try {
       setIsUpdating(true);
       setEditHoursError("");
       setEditInvoiceError("");
-      await onUpdate(editingEffort.id, parsed, editDescription.trim() || null, invoiceHours);
+      await onUpdate(editingEffort.id, parsed, editDescription.trim() || null, nextInvoiceHours);
       setEditOpen(false);
       setEditingEffort(null);
     } finally {
@@ -348,125 +437,122 @@ const EffortList = ({
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center gap-2 py-16 text-slate-400 text-sm">
-        <Loader2 className="w-4 h-4 animate-spin" />
+      <div className="flex items-center justify-center gap-2 py-16 text-sm text-slate-400">
+        <Loader2 className="h-4 w-4 animate-spin" />
         Efor kayıtları yükleniyor...
       </div>
     );
   }
 
-  return (
-    <div className="flex flex-col gap-5">
-      {isDepartmentManager && (
-        <>
-          <div className="flex items-center justify-between gap-3 rounded-2xl border border-slate-100 bg-white px-5 py-4 shadow-sm">
-            <div className="min-w-0">
-              <p className="text-sm font-semibold text-slate-800">Efor girilebilir</p>
-              <p className="mt-0.5 text-xs text-slate-500">
-                {isProcessLocked
-                  ? isCustomerApproved
-                    ? "Efor süreci tamamlandı. Efor girişi ve kayıtlar kalıcı olarak kilitlendi."
-                    : "Efor onay sürecinde. Düzenleme için geri gönderilene kadar efor girişi açılamaz; fiili saat, fatura saati ve açıklama değiştirilemez."
-                  : isEffortEnter
-                    ? "Yalnızca efor istenen kişiler ve siz efor ekleyebilirsiniz. Talebin atananı efor giremez. Başkalarının fiili saatini değiştiremezsiniz."
-                    : "Efor girişi kapalı. Efor istenen kişiler yalnızca kayıtlarını görür. Siz efor girebilir ve fatura saatini güncelleyebilirsiniz; başkalarının fiili saati değiştirilemez."}
-              </p>
-            </div>
-            <div className="flex shrink-0 items-center gap-2">
-              <span
-                className={cn(
-                  "text-[11px] font-semibold uppercase tracking-wider",
-                  isEffortEnter ? "text-emerald-600" : "text-slate-400"
-                )}
-              >
-                {isEffortEnter ? "Aktif" : "Pasif"}
-              </span>
-              <Switch
-                checked={isEffortEnter}
-                disabled={effortEnterSaving || isProcessLocked || !onEffortEnterChange}
-                onCheckedChange={(checked) => void handleToggleEffortEnter(checked)}
-                aria-label="Efor girilebilir durumunu değiştir"
-              />
-              {effortEnterSaving && <Loader2 className="h-3.5 w-3.5 animate-spin text-slate-400" />}
-            </div>
-          </div>
+  const managerTitle = rejectedByCustomer
+    ? "Müşteri reddetti · Düzeltme bekleniyor"
+    : isReturnedForEdit
+      ? "Düzeltme için geri döndü"
+      : isManagerWorkflowApprove
+        ? "Ekip eforlarını onaylayın"
+        : isEffortEnter
+          ? "Efor girişi açık"
+          : "Efor onaya gönderilebilir";
 
-          {isCustomerApproved ? (
-            <div className="rounded-2xl border border-emerald-100 bg-emerald-50 px-5 py-4">
-              <p className="text-sm font-semibold text-emerald-900">Efor onaylandı</p>
-              <p className="mt-1 text-xs text-emerald-800">
-                {effortSendStatus?.customerApprovedByUserName || "Onaylayan"}
-                {effortSendStatus?.customerApprovedAt ? ` · ${formatDateTime(effortSendStatus.customerApprovedAt)}` : ""}
-              </p>
-              <p className="mt-2 text-xs text-emerald-700">
-                Onaylandıktan sonra efor kayıtları değiştirilemez, silinemez veya güncellenemez.
-                Tekrar efor süreci başlatılamaz.
-              </p>
-            </div>
-          ) : isProcessLocked ? (
-            <div className="rounded-2xl border border-sky-100 bg-sky-50 px-5 py-4">
-              <p className="text-sm font-semibold text-sky-900">Efor onayına gönderildi</p>
-              <p className="mt-1 text-xs text-sky-800">
-                Durum: {effortSendStatus?.statusText || "Gönderildi"}
-                {effortSendStatus?.sentByUserName ? ` · Gönderen: ${effortSendStatus.sentByUserName}` : ""}
+  const managerHint = isManagerWorkflowApprove
+    ? hasMissingInvoiceHours
+      ? `${missingInvoiceCount} kayıtta fatura saati eksik. Tablodan doğrudan doldurup onaylayabilirsiniz.`
+      : "Fatura saatlerini kontrol edip onayı tamamlayın."
+    : isEffortEnter
+      ? "Ekip efor girişini bitirince anahtarı kapatıp onaya gönderebilirsiniz."
+      : hasMissingInvoiceHours
+        ? `${missingInvoiceCount} kayıtta fatura saati eksik. Tablodan doğrudan doldurun.`
+        : "Fatura saatleri tamam. Eforu proje yönetimine gönderebilirsiniz.";
+
+  return (
+    <div className="flex flex-col gap-4">
+      {/* Tek üst durum ve aksiyon şeridi */}
+      {isCustomerApproved ? (
+        <div className="flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-4">
+          <Lock className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" aria-hidden />
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-emerald-900">Efor onaylandı</p>
+            <p className="mt-0.5 text-xs text-emerald-800">
+              {effortSendStatus?.customerApprovedByUserName || "Onaylayan"}
+              {effortSendStatus?.customerApprovedAt
+                ? ` · ${formatDateTime(effortSendStatus.customerApprovedAt)}`
+                : ""}
+            </p>
+            <p className="mt-1 text-xs text-emerald-700">
+              Onay tamamlandığı için efor kayıtları kilitlidir.
+            </p>
+          </div>
+        </div>
+      ) : isProcessLocked ? (
+        <div className="flex items-start justify-between gap-3 rounded-2xl border border-sky-200 bg-sky-50 px-5 py-4">
+          <div className="flex items-start gap-3">
+            <Lock className="mt-0.5 h-4 w-4 shrink-0 text-sky-700" aria-hidden />
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-sky-900">Efor onay sürecinde</p>
+              <p className="mt-0.5 text-xs text-sky-800">
+                {effortSendStatus?.sentByUserName ? `Gönderen: ${effortSendStatus.sentByUserName}` : ""}
                 {effortSendStatus?.sentAt ? ` · ${formatDateTime(effortSendStatus.sentAt)}` : ""}
               </p>
-              <p className="mt-2 text-xs text-sky-700">
-                Onay sürecindeyken yönetici dahil kimse fiili saat, fatura saati veya açıklamayı
-                değiştiremez. Düzenleme yalnızca &quot;Düzenleme için geri gönderildi&quot; durumunda açılır.
+              <p className="mt-1 text-xs text-sky-700">
+                Süreç tamamlanana veya departmana geri dönene kadar kayıtlar değiştirilemez.
               </p>
             </div>
-          ) : (
-            <div className="flex flex-col gap-3 rounded-2xl border border-slate-100 bg-white px-5 py-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
-              <div className="min-w-0">
-                <p className="text-sm font-semibold text-slate-800">
-                  {rejectedByCustomer
-                    ? "Müşteri reddetti"
-                    : isReturnedForEdit
-                      ? "Düzenleme için geri gönderildi"
-                      : isManagerWorkflowApprove
-                        ? "Efor onayını tamamla"
-                        : "Efor onayına gönder"}
-                </p>
-                <p className="mt-0.5 text-xs text-slate-500">
-                  {rejectedByCustomer
-                    ? isEffortEnter
-                      ? "Süreç size döndü. Efor girişi yeniden açıldı. Düzeltmeleri yaptıktan sonra girişi kapatıp tekrar gönderin."
-                      : "Süreç size döndü. Düzeltmeler tamam. Eforu tekrar efor yöneticisine gönderebilirsiniz."
-                    : isReturnedForEdit
-                      ? isEffortEnter
-                        ? "Efor girişi yeniden açıldı. Düzeltmeleri yaptıktan sonra girişi kapatıp tekrar gönderin."
-                        : "Düzeltmeler tamam. Eforu tekrar efor yöneticisine gönderebilirsiniz."
-                      : isManagerWorkflowApprove
-                        ? hasMissingInvoiceHours
-                          ? "Alt çalışanlarınızın fatura saatlerini doldurduktan sonra onaylayabilirsiniz. Yalnızca kendi ekibinizin eforlarını görürsünüz."
-                          : "Fatura saatlerini kontrol ettikten sonra efor onayını tamamlayın. Tüm yöneticiler bitince efor yöneticisine iletilir."
-                        : isEffortEnter
-                          ? "Göndermek için önce efor girişini kapatın."
-                          : hasMissingInvoiceHours
-                            ? "Tüm efor kayıtlarının fatura saati dolu olmalıdır. Eksik kayıtları düzenleyip tekrar deneyin."
-                            : "Efor girişleri kapalı. Fatura saatlerini kontrol ettikten sonra efor yöneticisine gönderebilirsiniz."}
-                </p>
-                {isReturnedForEdit && effortSendStatus?.returnNote && (
-                  <p className="mt-2 whitespace-pre-wrap text-sm text-slate-700">
+          </div>
+          {effortSendStatus?.exists && (
+            <EffortStatusBadge status={effortSendStatus.status} label={effortSendStatus.statusText} />
+          )}
+        </div>
+      ) : isDepartmentManager ? (
+        <div className="flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-white px-5 py-4 shadow-sm">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-slate-900">{managerTitle}</p>
+              <p className="mt-0.5 text-xs text-slate-500">{managerHint}</p>
+              {isReturnedForEdit && effortSendStatus?.returnNote && (
+                <p className="mt-2 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-800">
+                  <strong>
                     {rejectedByCustomer
-                      ? `${effortSendStatus.customerApprovedByUserName}: ${effortSendStatus.returnNote}`
-                      : `${effortSendStatus.effortManagerUserName ? `${effortSendStatus.effortManagerUserName}: ` : ""}${effortSendStatus.returnNote}`}
-                  </p>
-                )}
-                {sendError && (
-                  <p className="mt-2 text-xs text-rose-500" role="alert">
-                    {sendError}
-                  </p>
-                )}
+                      ? effortSendStatus.customerApprovedByUserName
+                      : effortSendStatus.effortManagerUserName || "Not"}
+                    :
+                  </strong>{" "}
+                  {effortSendStatus.returnNote}
+                </p>
+              )}
+              {sendError && (
+                <p className="mt-1.5 text-xs font-medium text-rose-600" role="alert">
+                  {sendError}
+                </p>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+                <span className="text-xs font-medium text-slate-600">Efor girişi</span>
+                <span
+                  className={cn(
+                    "text-xs font-semibold",
+                    isEffortEnter ? "text-emerald-600" : "text-slate-400"
+                  )}
+                >
+                  {isEffortEnter ? "Açık" : "Kapalı"}
+                </span>
+                <Switch
+                  checked={isEffortEnter}
+                  disabled={effortEnterSaving || !onEffortEnterChange}
+                  onCheckedChange={(checked) => void handleToggleEffortEnter(checked)}
+                  aria-label="Efor girilebilir durumunu değiştir"
+                />
+                {effortEnterSaving && <Loader2 className="h-3.5 w-3.5 animate-spin text-slate-400" />}
               </div>
+
               <Button
                 type="button"
                 onClick={() => void handleSendToEffortManager()}
                 disabled={!canSendToEffortManager}
                 aria-label={
                   isReturnedForEdit
-                    ? "Eforu tekrar onayına gönder"
+                    ? "Eforu tekrar onaya gönder"
                     : isManagerWorkflowApprove
                       ? "Efor onayını tamamla"
                       : "Efor onayına gönder"
@@ -485,57 +571,27 @@ const EffortList = ({
                     : "Efor Onayına Gönder"}
               </Button>
             </div>
-          )}
-        </>
-      )}
-
-      {!isDepartmentManager && isCustomerApproved && (
-        <div className="rounded-2xl border border-emerald-100 bg-emerald-50 px-5 py-3 text-sm text-emerald-800">
-          Efor süreci tamamlandı ve onaylandı. Fiili saat, fatura saati ve açıklama değiştirilemez;
-          ekleme, silme ve güncelleme yapılamaz.
+          </div>
         </div>
-      )}
-
-      {!isDepartmentManager && !isCustomerApproved && isProcessLocked && (
-        <div className="rounded-2xl border border-sky-100 bg-sky-50 px-5 py-3 text-sm text-sky-800">
-          Efor onay sürecinde. Fiili saat, fatura saati ve açıklama değiştirilemez; ekleme, silme ve
-          güncelleme yapılamaz.
-        </div>
-      )}
-
-      {!isDepartmentManager && !isProcessLocked && isEffortComplated && (
-        <div className="rounded-2xl border border-emerald-100 bg-emerald-50 px-5 py-3 text-sm text-emerald-800">
-          {isAssigneeDepartmentManager
-            ? "Eforunuz tamamlandı. Efor onayına girilmeden kapatıldı. Bekleyen başka efor girişi yoksa talep efor yöneticisine iletilir. Kayıtlarınız kilitlendi."
-            : "Eforunuz departmanınızın efor onayına sunuldu. Kayıtlarınız kilitlendi; ekleme, silme ve güncelleme yapılamaz."}
-        </div>
-      )}
-
-      {!isDepartmentManager && !isEffortLocked && !canEnterEffort && (
-        <div className="rounded-2xl border border-amber-100 bg-amber-50 px-5 py-3 text-sm text-amber-800">
-          Efor girişi kapalı. Eklediğiniz eforları görüntüleyebilirsiniz; ekleme, silme ve güncelleme yapılamaz.
-        </div>
-      )}
-
-      {showCompleteEffortPanel && !isProcessLocked && (
-        <div className="flex flex-col gap-3 rounded-2xl border border-slate-100 bg-white px-5 py-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+      ) : showCompleteEffortPanel ? (
+        <div className="flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-white px-5 py-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
-            <p className="text-sm font-semibold text-slate-800">
-              {isEffortComplated ? "Eforunuz tamamlandı" : "Efor tamamla"}
+            <p className="text-sm font-semibold text-slate-900">
+              {isEffortComplated ? "Eforunuz tamamlandı" : "Efor girişinizi tamamlayın"}
             </p>
             <p className="mt-0.5 text-xs text-slate-500">
               {isEffortComplated
-                ? canEnterInvoiceHours
-                  ? "Eforunuz tamamlandı. Efor onayına girilmeden kapatıldı. Bekleyen diğer efor girişleri tamamlanınca efor yöneticisine iletilecek."
-                  : "Eforunuz tamamlandı ve departmanınızın efor onayına sunuldu. Kayıtlarınız kilitlendi."
+                ? isAssigneeDepartmentManager
+                  ? "Kayıtlarınız kilitlendi. Bekleyen başka giriş yoksa proje yönetimine iletilecek."
+                  : "Kayıtlarınız kilitlendi ve departmanınızın onayına sunuldu."
                 : canEnterInvoiceHours
-                  ? "Açıklama, fiili saat ve fatura saatini girdikten sonra tamamlayın. Efor onayına girmeden tamamlanır; bekleyen başka efor girişi yoksa talep efor yöneticisine gider."
-                  : "Açıklama ve fiili saati girdikten sonra tamamlayın. Eforunuz departmanınızın efor onayına gönderilir."}
+                  ? "Saatleri ve açıklamayı girdikten sonra tamamlayın."
+                  : "Fiili saati ve açıklamayı girdikten sonra tamamlayın; eforunuz yöneticinizin onayına gider."}
             </p>
           </div>
           {isEffortComplated ? (
             <span className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-emerald-50 px-4 text-sm font-semibold text-emerald-700">
-              <CheckCircle2 className="h-3.5 w-3.5" />
+              <CheckCircle2 className="h-4 w-4" />
               Tamamlandı
             </span>
           ) : (
@@ -543,43 +599,38 @@ const EffortList = ({
               type="button"
               onClick={() => void handleCompleteEffort()}
               disabled={completingEffort || !onCompleteEffort}
-              aria-label="Eforum tamamladım"
+              aria-label="Eforu tamamla"
               className="h-10 shrink-0 rounded-xl bg-emerald-600 px-5 text-white hover:bg-emerald-700"
             >
               {completingEffort ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
-                <CheckCircle2 className="h-3.5 w-3.5" />
+                <CheckCircle2 className="h-4 w-4" />
               )}
-              Eforum tamamladım
+              Eforu Tamamla
             </Button>
           )}
         </div>
-      )}
+      ) : !canEnterEffort ? (
+        <div className="rounded-2xl border border-amber-200 bg-amber-50 px-5 py-3 text-sm text-amber-900">
+          Efor girişi kapalı. Mevcut kayıtları görüntüleyebilirsiniz; ekleme veya değişiklik yapılamaz.
+        </div>
+      ) : null}
 
+      {/* Efor Ekleme Formu */}
       {showEffortForm && (
-        <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
-          <div className="flex items-center gap-2.5 mb-4 pb-3.5 border-b border-slate-50">
-            <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[#3e5d8f]/8 text-[#3e5d8f]/70">
-              <Timer className="w-3.5 h-3.5" />
-            </div>
-            <h3 className="text-sm font-semibold text-slate-800">Efor Girişi</h3>
-          </div>
-
+        <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm">
           <div
             className={cn(
-              "grid grid-cols-1 gap-3 items-end",
+              "grid grid-cols-1 items-end gap-3",
               requireOwnInvoiceHours
-                ? "sm:grid-cols-[140px_140px_1fr_auto]"
-                : "sm:grid-cols-[140px_1fr_auto]"
+                ? "sm:grid-cols-[120px_120px_1fr_auto]"
+                : "sm:grid-cols-[120px_1fr_auto]"
             )}
           >
-            <div className="flex flex-col gap-1.5">
-              <label
-                htmlFor="effort-hours"
-                className="text-[10px] font-bold tracking-widest text-slate-400 uppercase leading-none"
-              >
-                Fiili saat <span className="text-rose-400">*</span>
+            <div className="flex flex-col gap-1">
+              <label htmlFor="effort-hours" className="text-xs font-semibold text-slate-600">
+                Fiili saat <span className="text-rose-500">*</span>
               </label>
               <Input
                 id="effort-hours"
@@ -594,19 +645,16 @@ const EffortList = ({
                   if (hoursError) setHoursError("");
                 }}
                 onKeyDown={handleHoursKeyDown}
-                placeholder="örn. 3"
+                placeholder="örn. 4"
                 aria-label="Fiili saat"
-                className="rounded-xl border-slate-200 h-10"
+                className="h-10 rounded-xl border-slate-200"
               />
             </div>
 
             {requireOwnInvoiceHours && (
-              <div className="flex flex-col gap-1.5">
-                <label
-                  htmlFor="effort-invoice-hours"
-                  className="text-[10px] font-bold tracking-widest text-slate-400 uppercase leading-none"
-                >
-                  Fatura saati <span className="text-rose-400">*</span>
+              <div className="flex flex-col gap-1">
+                <label htmlFor="effort-invoice-hours" className="text-xs font-semibold text-slate-600">
+                  Fatura saati <span className="text-rose-500">*</span>
                 </label>
                 <Input
                   id="effort-invoice-hours"
@@ -621,28 +669,25 @@ const EffortList = ({
                     if (invoiceHoursError) setInvoiceHoursError("");
                   }}
                   onKeyDown={handleHoursKeyDown}
-                  placeholder="örn. 6 veya 0"
+                  placeholder="örn. 8"
                   aria-label="Fatura saati"
-                  className="rounded-xl border-slate-200 h-10"
+                  className="h-10 rounded-xl border-slate-200"
                 />
               </div>
             )}
 
-            <div className="flex flex-col gap-1.5">
-              <label
-                htmlFor="effort-description"
-                className="text-[10px] font-bold tracking-widest text-slate-400 uppercase leading-none"
-              >
-                Açıklama
+            <div className="flex flex-col gap-1">
+              <label htmlFor="effort-description" className="text-xs font-semibold text-slate-600">
+                Yapılan iş açıklaması
               </label>
               <Textarea
                 id="effort-description"
                 value={description}
                 onChange={(event) => setDescription(event.target.value)}
-                placeholder="Yapılan işin kısa açıklaması"
+                placeholder="Kısa açıklama"
                 aria-label="Efor açıklaması"
                 rows={1}
-                className="rounded-xl border-slate-200 min-h-10 resize-none py-2.5"
+                className="min-h-10 resize-none rounded-xl border-slate-200 py-2.5"
               />
             </div>
 
@@ -651,86 +696,96 @@ const EffortList = ({
               onClick={() => void handleAdd()}
               disabled={isSaving}
               aria-label="Efor ekle"
-              className="h-10 rounded-xl bg-[#3e5d8f] hover:bg-[#324d7a] text-white px-5 shadow-sm shadow-[#3e5d8f]/20"
+              className="h-10 rounded-xl bg-[#3e5d8f] px-5 text-white hover:bg-[#324d7a]"
             >
-              {isSaving ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Plus className="w-3.5 h-3.5" />
-              )}
+              {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
               Ekle
             </Button>
           </div>
 
-          {hoursError && <p className="text-xs text-rose-500 mt-2 ml-1">{hoursError}</p>}
-          {invoiceHoursError && <p className="text-xs text-rose-500 mt-1 ml-1">{invoiceHoursError}</p>}
+          {hoursError && <p className="mt-2 text-xs text-rose-600">{hoursError}</p>}
+          {invoiceHoursError && <p className="mt-1 text-xs text-rose-600">{invoiceHoursError}</p>}
         </div>
       )}
 
-      <div className="flex items-center gap-2 flex-wrap">
-        <span className="text-xs font-bold text-slate-400 uppercase tracking-widest">
-          Efor Kayıtları
-        </span>
-        <span className="inline-flex items-center justify-center rounded-full bg-[#3e5d8f]/10 text-[#3e5d8f] text-[10px] font-bold px-2 py-0.5 min-w-[22px]">
-          {efforts.length}
-        </span>
+      {/* Özet Çubuğu */}
+      <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+            Efor Kayıtları
+          </span>
+          <span className="inline-flex min-w-[22px] items-center justify-center rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700">
+            {efforts.length}
+          </span>
+          {hasMissingInvoiceHours && !isEffortLocked && (
+            <span className="rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-semibold text-rose-600">
+              {missingInvoiceCount} eksik fatura saati
+            </span>
+          )}
+        </div>
+
         {efforts.length > 0 && (
-          <span className="text-xs text-slate-500 font-medium ml-auto inline-flex items-center gap-1.5 flex-wrap justify-end">
-            <Clock className="w-3.5 h-3.5 text-slate-400" />
-            {showInvoiceColumn ? "Fiili" : "Toplam"}:{" "}
-            <strong className="text-slate-700">{totalHours.toFixed(2)} saat</strong>
+          <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
+            <span className="inline-flex items-center gap-1">
+              <Clock className="h-3.5 w-3.5 text-slate-400" aria-hidden />
+              {showInvoiceColumn ? "Fiili" : "Toplam"}:{" "}
+              <strong className="tabular-nums text-slate-800">{totalHours.toFixed(2)} saat</strong>
+            </span>
             {showInvoiceColumn && (
               <>
                 <span className="text-slate-300">·</span>
-                Fatura: <strong className="text-slate-700">{totalInvoiceHours.toFixed(2)} saat</strong>
+                <span>
+                  Fatura: <strong className="tabular-nums text-slate-800">{totalInvoiceHours.toFixed(2)} saat</strong>
+                </span>
+                <span className="text-slate-300">·</span>
+                <span>
+                  Adam gün: <strong className="tabular-nums text-[#3e5d8f]">{formatManDays(totalInvoiceHours)}</strong>
+                </span>
               </>
             )}
-            {isDepartmentManager && (
-              <span className="ml-2 text-[10px] font-semibold uppercase tracking-wider text-[#3e5d8f]/70 bg-[#3e5d8f]/8 px-2 py-0.5 rounded-full">
-                Tüm ekip
-              </span>
-            )}
-          </span>
+          </div>
         )}
       </div>
 
+      {/* Tablo */}
       {efforts.length === 0 ? (
-        <div className="flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-slate-200 py-12 text-center">
-          <Timer className="w-8 h-8 text-slate-300" />
-          <p className="text-sm text-slate-400">Henüz efor kaydı yok.</p>
+        <div className="flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-slate-200 py-10 text-center">
+          <Timer className="h-7 w-7 text-slate-300" aria-hidden />
+          <p className="text-sm text-slate-500">Henüz efor kaydı yok.</p>
           {showEffortForm && (
-            <p className="text-xs text-slate-300">
-              {requireOwnInvoiceHours
-                ? "Yukarıdan fiili saat, fatura saati ve açıklama ekleyebilirsiniz."
-                : "Yukarıdan fiili saat ve açıklama ekleyebilirsiniz."}
-            </p>
+            <p className="text-xs text-slate-400">Yukarıdaki formdan yeni efor ekleyebilirsiniz.</p>
           )}
         </div>
       ) : (
-        <div className="rounded-2xl border border-slate-100 bg-white overflow-hidden shadow-sm">
+        <div className="overflow-x-auto rounded-2xl border border-slate-200/80 bg-white shadow-sm">
           <Table className="min-w-[760px]">
             <TableHeader>
-              <TableRow className="bg-slate-50/80 hover:bg-slate-50/80 border-slate-100">
+              <TableRow className="border-slate-100 bg-slate-50/80 hover:bg-slate-50/80">
                 {isDepartmentManager && (
-                  <TableHead className="px-4 py-3 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  <TableHead className="px-3.5 py-2.5 text-xs font-semibold text-slate-500">
                     Personel
                   </TableHead>
                 )}
-                <TableHead className="px-4 py-3 text-[11px] font-bold uppercase tracking-wider text-slate-500 w-[110px]">
-                  {showInvoiceColumn ? "Fiili Saat" : "Efor (saat)"}
+                <TableHead className="w-[100px] px-3.5 py-2.5 text-xs font-semibold text-slate-500">
+                  {showInvoiceColumn ? "Fiili saat" : "Efor (saat)"}
                 </TableHead>
                 {showInvoiceColumn && (
-                  <TableHead className="px-4 py-3 text-[11px] font-bold uppercase tracking-wider text-slate-500 w-[120px]">
-                    Fatura Saati
+                  <TableHead className="w-[140px] px-3.5 py-2.5 text-xs font-semibold text-slate-500">
+                    Fatura saati
                   </TableHead>
                 )}
-                <TableHead className="px-4 py-3 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                {showInvoiceColumn && (
+                  <TableHead className="w-[90px] px-3.5 py-2.5 text-right text-xs font-semibold text-slate-500">
+                    Adam gün
+                  </TableHead>
+                )}
+                <TableHead className="px-3.5 py-2.5 text-xs font-semibold text-slate-500">
                   Açıklama
                 </TableHead>
-                <TableHead className="px-4 py-3 text-[11px] font-bold uppercase tracking-wider text-slate-500 w-[160px]">
+                <TableHead className="w-[140px] px-3.5 py-2.5 text-xs font-semibold text-slate-500">
                   Tarih
                 </TableHead>
-                <TableHead className="px-4 py-3 text-[11px] font-bold uppercase tracking-wider text-slate-500 text-right w-[100px]">
+                <TableHead className="w-[88px] px-3.5 py-2.5 text-right text-xs font-semibold text-slate-500">
                   İşlem
                 </TableHead>
               </TableRow>
@@ -739,6 +794,7 @@ const EffortList = ({
               {efforts.map((effort) => {
                 const canEdit = canEditEffort(effort);
                 const canDelete = canDeleteEffort(effort);
+                const canInlineInvoice = canEdit && rowNeedsInvoice(effort) && Boolean(effort.id);
                 const created = effort.createdDate
                   ? format(new Date(effort.createdDate), "dd MMM yyyy HH:mm", { locale: tr })
                   : "—";
@@ -746,50 +802,55 @@ const EffortList = ({
                 return (
                   <TableRow key={effort.id} className="border-slate-100 hover:bg-slate-50/60">
                     {isDepartmentManager && (
-                      <TableCell className="px-4 py-3">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="text-sm font-medium text-slate-800 truncate">
+                      <TableCell className="px-3.5 py-2">
+                        <div className="flex min-w-0 items-center gap-1.5">
+                          <span className="truncate text-sm font-medium text-slate-800">
                             {effort.userAppName || "—"}
                           </span>
                           {effort.isOwn && (
-                            <span className="shrink-0 text-[10px] font-bold uppercase tracking-wider text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded">
+                            <span className="shrink-0 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
                               Sizin
                             </span>
                           )}
                         </div>
                       </TableCell>
                     )}
-                    <TableCell className="px-4 py-3">
-                      <span className="text-sm font-semibold text-slate-800 tabular-nums">
-                        {formatHours(effort.effortHours)}
-                      </span>
+                    <TableCell className="px-3.5 py-2 text-sm font-semibold tabular-nums text-slate-800">
+                      {formatHours(effort.effortHours)}
                     </TableCell>
                     {showInvoiceColumn && (
-                      <TableCell className="px-4 py-3">
-                        {rowNeedsInvoice(effort) && isInvoiceHoursMissing(effort) ? (
+                      <TableCell className="px-3.5 py-2">
+                        {canInlineInvoice ? (
+                          <InlineInvoiceInput effort={effort} onSave={handleInlineInvoiceSave} />
+                        ) : rowNeedsInvoice(effort) && isInvoiceHoursMissing(effort) ? (
                           <span className="inline-flex items-center rounded-md bg-rose-50 px-2 py-0.5 text-xs font-semibold text-rose-600">
                             Eksik
                           </span>
                         ) : (
-                          <span className="text-sm font-semibold text-slate-800 tabular-nums">
+                          <span className="text-sm font-semibold tabular-nums text-slate-800">
                             {formatHours(effort.invoiceHours)}
                           </span>
                         )}
                       </TableCell>
                     )}
-                    <TableCell className="px-4 py-3 max-w-[320px]">
+                    {showInvoiceColumn && (
+                      <TableCell className="px-3.5 py-2 text-right text-sm font-semibold tabular-nums text-[#3e5d8f]">
+                        {isInvoiceHoursMissing(effort) ? "—" : formatManDays(effort.invoiceHours)}
+                      </TableCell>
+                    )}
+                    <TableCell className="max-w-[320px] px-3.5 py-2">
                       {effort.description ? (
-                        <p className="text-sm text-slate-600 line-clamp-2 whitespace-pre-wrap break-words">
+                        <p className="line-clamp-2 whitespace-pre-wrap break-words text-sm text-slate-600">
                           {effort.description}
                         </p>
                       ) : (
-                        <span className="text-xs text-slate-300 italic">Açıklama yok</span>
+                        <span className="text-xs italic text-slate-300">Açıklama yok</span>
                       )}
                     </TableCell>
-                    <TableCell className="px-4 py-3 text-sm text-slate-500 whitespace-nowrap">
+                    <TableCell className="whitespace-nowrap px-3.5 py-2 text-xs text-slate-500">
                       {created}
                     </TableCell>
-                    <TableCell className="px-4 py-3">
+                    <TableCell className="px-3.5 py-2">
                       {canEdit || canDelete ? (
                         <div className="flex items-center justify-end gap-1">
                           {canEdit && (
@@ -799,9 +860,9 @@ const EffortList = ({
                               size="sm"
                               onClick={() => handleOpenEdit(effort)}
                               aria-label="Efor kaydını güncelle"
-                              className="h-8 w-8 p-0 rounded-lg text-slate-400 hover:text-[#3e5d8f] hover:bg-[#3e5d8f]/8"
+                              className="h-8 w-8 rounded-lg p-0 text-slate-400 hover:bg-[#3e5d8f]/10 hover:text-[#3e5d8f]"
                             >
-                              <Pencil className="w-3.5 h-3.5" />
+                              <Pencil className="h-3.5 w-3.5" />
                             </Button>
                           )}
                           {canDelete && effort.id && (
@@ -812,12 +873,12 @@ const EffortList = ({
                               disabled={deletingId === effort.id}
                               onClick={() => void handleDelete(effort.id!)}
                               aria-label="Efor kaydını sil"
-                              className="h-8 w-8 p-0 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                              className="h-8 w-8 rounded-lg p-0 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
                             >
                               {deletingId === effort.id ? (
-                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
                               ) : (
-                                <Trash2 className="w-3.5 h-3.5" />
+                                <Trash2 className="h-3.5 w-3.5" />
                               )}
                             </Button>
                           )}
@@ -834,6 +895,7 @@ const EffortList = ({
         </div>
       )}
 
+      {/* Düzenleme Modalı */}
       <Dialog
         open={editOpen}
         onOpenChange={(open) => {
@@ -841,27 +903,24 @@ const EffortList = ({
           else setEditOpen(true);
         }}
       >
-        <DialogContent className="sm:max-w-md" aria-describedby="effort-edit-desc">
+        <DialogContent className="rounded-2xl sm:max-w-md" aria-describedby="effort-edit-desc">
           <DialogHeader>
             <DialogTitle>Efor Güncelle</DialogTitle>
             <DialogDescription id="effort-edit-desc">
               {editingLocksActualHours
-                ? "Bu kaydın fiili saati yalnızca giren kişi tarafından değiştirilebilir. Fatura saati ve açıklamayı güncelleyebilirsiniz."
+                ? "Fiili saat yalnızca giren kişi tarafından değiştirilebilir. Fatura saati ve açıklamayı güncelleyebilirsiniz."
                 : editingRequiresInvoice
-                  ? "Fiili saat ve fatura saati farklı olabilir. Fatura saati 0 girilebilir."
+                  ? "Fiili saat, fatura saati ve açıklamayı güncelleyin."
                   : editingEffort?.userAppName
                     ? `${editingEffort.userAppName} kaydını düzenliyorsunuz.`
                     : "Fiili saat ve açıklamayı güncelleyin."}
             </DialogDescription>
           </DialogHeader>
 
-          <div className="flex flex-col gap-4 py-1">
-            <div className="flex flex-col gap-1.5">
-              <label
-                htmlFor="edit-effort-hours"
-                className="text-[10px] font-bold tracking-widest text-slate-400 uppercase leading-none"
-              >
-                Fiili saat <span className="text-rose-400">*</span>
+          <div className="flex flex-col gap-3.5 py-1">
+            <div className="flex flex-col gap-1">
+              <label htmlFor="edit-effort-hours" className="text-xs font-semibold text-slate-600">
+                Fiili saat <span className="text-rose-500">*</span>
               </label>
               <Input
                 id="edit-effort-hours"
@@ -884,31 +943,19 @@ const EffortList = ({
                     void handleUpdate();
                   }
                 }}
-                aria-label={
-                  editingLocksActualHours
-                    ? "Fiili saat salt okunur"
-                    : "Güncellenecek fiili saat"
-                }
+                aria-label={editingLocksActualHours ? "Fiili saat salt okunur" : "Güncellenecek fiili saat"}
                 className={cn(
-                  "rounded-xl border-slate-200 h-10",
-                  editingLocksActualHours && "bg-slate-50 text-slate-500 cursor-not-allowed"
+                  "h-10 rounded-xl border-slate-200",
+                  editingLocksActualHours && "cursor-not-allowed bg-slate-50 text-slate-500"
                 )}
               />
-              {editingLocksActualHours && (
-                <p className="text-xs text-slate-400 ml-1">
-                  Efor istenen kişinin girdiği fiili saat değiştirilemez.
-                </p>
-              )}
-              {editHoursError && <p className="text-xs text-rose-500 ml-1">{editHoursError}</p>}
+              {editHoursError && <p className="text-xs text-rose-600">{editHoursError}</p>}
             </div>
 
             {editingRequiresInvoice && (
-              <div className="flex flex-col gap-1.5">
-                <label
-                  htmlFor="edit-invoice-hours"
-                  className="text-[10px] font-bold tracking-widest text-slate-400 uppercase leading-none"
-                >
-                  Fatura saati <span className="text-rose-400">*</span>
+              <div className="flex flex-col gap-1">
+                <label htmlFor="edit-invoice-hours" className="text-xs font-semibold text-slate-600">
+                  Fatura saati <span className="text-rose-500">*</span>
                 </label>
                 <Input
                   id="edit-invoice-hours"
@@ -924,19 +971,14 @@ const EffortList = ({
                   }}
                   aria-label="Fatura saati"
                   placeholder="0 olabilir"
-                  className="rounded-xl border-slate-200 h-10"
+                  className="h-10 rounded-xl border-slate-200"
                 />
-                {editInvoiceError && (
-                  <p className="text-xs text-rose-500 ml-1">{editInvoiceError}</p>
-                )}
+                {editInvoiceError && <p className="text-xs text-rose-600">{editInvoiceError}</p>}
               </div>
             )}
 
-            <div className="flex flex-col gap-1.5">
-              <label
-                htmlFor="edit-effort-description"
-                className="text-[10px] font-bold tracking-widest text-slate-400 uppercase leading-none"
-              >
+            <div className="flex flex-col gap-1">
+              <label htmlFor="edit-effort-description" className="text-xs font-semibold text-slate-600">
                 Açıklama
               </label>
               <Textarea
@@ -946,30 +988,24 @@ const EffortList = ({
                 placeholder="Yapılan işin kısa açıklaması"
                 aria-label="Güncellenecek efor açıklaması"
                 rows={4}
-                className="rounded-xl border-slate-200 resize-none"
+                className="resize-none rounded-xl border-slate-200"
               />
             </div>
           </div>
 
           <DialogFooter className="gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={handleCloseEdit}
-              disabled={isUpdating}
-              className="rounded-xl"
-            >
+            <Button type="button" variant="outline" onClick={handleCloseEdit} disabled={isUpdating} className="rounded-xl">
               İptal
             </Button>
             <Button
               type="button"
               onClick={() => void handleUpdate()}
               disabled={isUpdating}
-              className="rounded-xl bg-[#3e5d8f] hover:bg-[#324d7a] text-white"
+              className="rounded-xl bg-[#3e5d8f] text-white hover:bg-[#324d7a]"
             >
               {isUpdating ? (
                 <>
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   Kaydediliyor
                 </>
               ) : (
