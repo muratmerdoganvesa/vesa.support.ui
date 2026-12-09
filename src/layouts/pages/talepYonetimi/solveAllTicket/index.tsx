@@ -98,8 +98,8 @@ interface ColumnDef {
 
 type RowPanel = "quick" | "approval";
 
-const ROW_ACTION_BUTTON_CLASS =
-  "inline-flex h-7 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2 text-xs font-medium text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-300 disabled:opacity-40";
+const ROW_ICON_BUTTON_CLASS =
+  "inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-300 disabled:opacity-40";
 
 const EmptyState = () => (
   <div className="flex flex-col items-center justify-center py-20 gap-3">
@@ -516,19 +516,20 @@ function SolveAllTicket() {
             <button
               type="button"
               onClick={() => openInTab(true)}
-              className={ROW_ACTION_BUTTON_CLASS}
+              aria-label={t("ns1:TicketPage.TicketTablePage.Incele")}
+              title={t("ns1:TicketPage.TicketTablePage.Incele")}
+              className={ROW_ICON_BUTTON_CLASS}
             >
               <Eye className="h-3.5 w-3.5" aria-hidden />
-              {t("ns1:TicketPage.TicketTablePage.Incele")}
             </button>
             <button
               type="button"
               onClick={() => openInTab(false)}
               aria-label="Talebi Düzenle"
-              className={ROW_ACTION_BUTTON_CLASS}
+              title="Düzenle"
+              className={ROW_ICON_BUTTON_CLASS}
             >
               <Pencil className="h-3.5 w-3.5" aria-hidden />
-              Düzenle
             </button>
 
             <Popover open={openPanel !== null} onOpenChange={handleRowPanelOpenChange}>
