@@ -887,7 +887,7 @@ function SolveAllTicket() {
           onEscapeKeyDown={(event) => {
             if (grantAccessBusy) event.preventDefault();
           }}
-          className="max-h-[90vh] max-w-[560px] overflow-y-auto rounded-2xl border-slate-200 p-0 shadow-xl"
+          className="max-h-[90vh] sm:max-w-[560px] overflow-y-auto rounded-2xl border-slate-200 p-0 shadow-xl"
         >
           {grantAccessTicket && (
             <GrantTicketAccessPanel
