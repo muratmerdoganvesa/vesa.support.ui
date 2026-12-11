@@ -32,7 +32,7 @@ import { KanbanTasksListDtoFixed, mapKanbanItem } from "./utils/fetchKanbanData"
 import getConfiguration from "confiuration";
 import { useAlert } from "../hooks/useAlert";
 import { useBusy } from "../hooks/useBusy";
-import { formatDate, isGuid } from "./utils/kanbanHelpers";
+import { createKanbanRankId, formatDate, isGuid } from "./utils/kanbanHelpers";
 import { getBoardBasePath, getCardDeepLinkPath } from "./utils/deepLinkHelpers";
 import {
   buildDepartmentItems,
@@ -1018,7 +1018,10 @@ function KanbanPage() {
       const api = new KanbanApi(getConfiguration());
       const fixedCard: KanbanTasksInsertDto = {
         assigneId: card.AssigneeId,
-        rankId: card.RankId,
+        rankId:
+          card.RankId && String(card.RankId) !== "1"
+            ? String(card.RankId)
+            : createKanbanRankId(),
         priority: card.Priority,
         status: card.Status,
         tags: card.Tags,
@@ -1042,7 +1045,7 @@ function KanbanPage() {
   // ── Custom dialog helpers ─────────────────────────────────────────────────
 
   const openAddDialog = () => {
-    setDialogForm({ ...DEFAULT_FORM });
+    setDialogForm({ ...DEFAULT_FORM, RankId: createKanbanRankId() });
     setEditCardId("");
     setEditCardCreatorId("");
     setDialogErrors({});
