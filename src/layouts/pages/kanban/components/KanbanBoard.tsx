@@ -16,6 +16,7 @@ import { arrayMove } from "@dnd-kit/sortable";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { KanbanTasksListDtoFixed } from "../utils/fetchKanbanData";
 import { KanbanColumn as KanbanColumnType, getStatusLabel } from "../types/kanban.types";
+import { sortKanbanNewestFirst } from "../utils/kanbanHelpers";
 import KanbanColumn from "./KanbanColumn";
 import KanbanCard from "./KanbanCard";
 import { cn } from "lib/utils";
@@ -159,12 +160,14 @@ const KanbanBoard = ({
   onCardStatusChange,
   onCardClick,
 }: KanbanBoardProps) => {
-  const [localData, setLocalData] = useState<KanbanTasksListDtoFixed[]>(data);
+  const [localData, setLocalData] = useState<KanbanTasksListDtoFixed[]>(() =>
+    sortKanbanNewestFirst(data)
+  );
   const [activeCard, setActiveCard] = useState<KanbanTasksListDtoFixed | null>(null);
   const targetStatusRef = useRef<string | null>(null);
 
   useEffect(() => {
-    setLocalData(data);
+    setLocalData(sortKanbanNewestFirst(data));
   }, [data]);
 
   const sensors = useSensors(
@@ -216,7 +219,7 @@ const KanbanBoard = ({
   const handleDragCancel = () => {
     setActiveCard(null);
     targetStatusRef.current = null;
-    setLocalData(data);
+    setLocalData(sortKanbanNewestFirst(data));
   };
 
   const handleDragEnd = async (event: DragEndEvent) => {
@@ -227,13 +230,13 @@ const KanbanBoard = ({
     const activeId = String(active.id);
     const originalCard = data.find((c) => c.Id === activeId);
     if (!originalCard) {
-      setLocalData(data);
+      setLocalData(sortKanbanNewestFirst(data));
       return;
     }
 
     // Dropped outside any droppable — revert optimistic UI
     if (!over) {
-      setLocalData(data);
+      setLocalData(sortKanbanNewestFirst(data));
       return;
     }
 
@@ -261,7 +264,7 @@ const KanbanBoard = ({
           return;
         }
       }
-      setLocalData(data);
+      setLocalData(sortKanbanNewestFirst(data));
       return;
     }
 
