@@ -277,9 +277,10 @@ const PersonCard = ({ person, getPhoto, onPersonClick }: PersonCardProps) => {
 interface PeopleStatsViewProps {
   stats: PersonKanbanStats[];
   onPersonClick: (userId: string) => void;
+  loading?: boolean;
 }
 
-const PeopleStatsView = ({ stats, onPersonClick }: PeopleStatsViewProps) => {
+const PeopleStatsView = ({ stats, onPersonClick, loading = false }: PeopleStatsViewProps) => {
   const { getPhoto } = useUserPhotos();
 
   const totalTasks = stats.reduce((s, p) => s + p.total, 0);
@@ -292,6 +293,29 @@ const PeopleStatsView = ({ stats, onPersonClick }: PeopleStatsViewProps) => {
           peopleWithTasks.reduce((s, p) => s + p.donePercent, 0) / peopleWithTasks.length
         )
       : 0;
+
+  if (loading) {
+    return (
+      <div className="flex flex-col gap-4" aria-busy="true" aria-label="Kişiler yükleniyor">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div
+              key={i}
+              className="h-[72px] rounded-xl border border-slate-200 bg-white animate-pulse"
+            />
+          ))}
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <div
+              key={i}
+              className="h-40 rounded-2xl border border-slate-200 bg-white animate-pulse"
+            />
+          ))}
+        </div>
+      </div>
+    );
+  }
 
   if (stats.length === 0) {
     return (

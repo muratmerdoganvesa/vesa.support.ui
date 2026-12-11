@@ -909,37 +909,33 @@ function KanbanPage() {
     }
   };
 
-  const fetchTeamScopeStats = async (
+  /**
+   * People counts come from rosters (cheap). Do NOT prefetch full Herkes/Ekibim
+   * task boards just to fill pill task counts — that made Herkes take 25s+.
+   * Task counts update when that scope is actually loaded via fetchedKanbanData.
+   */
+  const syncRosterPeopleCounts = (
     radios: number[],
-    teamUsers: UserAppDtoWithoutPhoto[],
-    projectId?: string | null
+    teamUsers: UserAppDtoWithoutPhoto[] = ekibimTeamUsersRef.current
   ) => {
-    const entries = await Promise.all(
-      radios.map(async (radio) => {
-        try {
-          const items = await loadKanbanItemsForRadio(radio, projectId ?? undefined, teamUsers);
-          const rosterPeople =
-            radio === 2
+    setTeamScopeStats((prev) => {
+      const next = { ...prev };
+      for (const radio of radios) {
+        const people =
+          radio === 1
+            ? 1
+            : radio === 2
               ? teamUsers.filter((u) => u.id).length
               : radio === 3
                 ? assigneeDataRef.current.filter((u) => u.id).length
-                : radio === 1
-                  ? 1
-                  : countUniqueAssignees(items);
-          return [
-            radio,
-            {
-              people: rosterPeople > 0 ? rosterPeople : countUniqueAssignees(items),
-              tasks: items.length,
-            },
-          ] as const;
-        } catch (error) {
-          console.error(`Error loading team scope stats for radio ${radio}:`, error);
-          return [radio, { people: 0, tasks: 0 }] as const;
-        }
-      })
-    );
-    setTeamScopeStats(Object.fromEntries(entries));
+                : prev[radio]?.people ?? 0;
+        next[radio] = {
+          people,
+          tasks: prev[radio]?.tasks ?? 0,
+        };
+      }
+      return next;
+    });
   };
 
   const deleteKanbanData = useCallback(async (id: string) => {
@@ -1283,11 +1279,18 @@ function KanbanPage() {
     let cancelled = false;
     const fetchData = async () => {
       setScopeLoading(true);
+      // Clear previous scope so KPIs/cards never mix old tasks with new people counts.
+      setAllData([]);
+      setFilteredData([]);
       dispatchBusy({ isBusy: true });
       try {
         // Assignee pool (Herkes) + Ekibim team roster (teamScope) separately.
         const teamUsers = await fetchUsers(false);
         if (cancelled) return;
+        syncRosterPeopleCounts(
+          radioItems.map((r) => r.value),
+          teamUsers
+        );
         await fetchedKanbanData(false, null, teamUsers);
         if (cancelled) return;
         setBoardReady(true);
@@ -1318,25 +1321,9 @@ function KanbanPage() {
 
   useEffect(() => {
     if (!permissionsReady || !boardReady) return;
-    let cancelled = false;
-    const loadStats = async () => {
-      const teamUsers =
-        ekibimTeamUsersRef.current.length > 0
-          ? ekibimTeamUsersRef.current
-          : await loadEkibimTeamUsers(ekibimTeamDepthRef.current);
-      if (cancelled) return;
-      await fetchTeamScopeStats(
-        radioItems.map((r) => r.value),
-        teamUsers,
-        null
-      );
-    };
-    void loadStats();
-    return () => {
-      cancelled = true;
-    };
+    syncRosterPeopleCounts(radioItems.map((r) => r.value));
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [permissionsReady, boardReady, isAdminUser, isManager, hasPerm, ekibimTeamDepth]);
+  }, [permissionsReady, boardReady, isAdminUser, isManager, hasPerm, ekibimTeamDepth, ekibimTeamUsers, assigneeData]);
 
   // ── Open task dialog from /board/.../card/:cardId (or ?cardId=) deep-links ─
 
@@ -1562,7 +1549,11 @@ function KanbanPage() {
             onRowClick={handleCardClick}
           />
         ) : viewMode === "people" ? (
-          <PeopleStatsView stats={personStats} onPersonClick={handlePersonClick} />
+          <PeopleStatsView
+            stats={personStats}
+            onPersonClick={handlePersonClick}
+            loading={scopeLoading}
+          />
         ) : viewContext === "all-projects" ? (
           filteredData.length === 0 ? (
             <p className="py-16 text-center text-sm text-slate-400">Görev bulunamadı</p>
