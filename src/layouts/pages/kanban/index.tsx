@@ -33,9 +33,12 @@ import {
   buildDepartmentItems,
   buildDepartmentUserMap,
   buildUniqueAssignees,
+  countUniqueAssignees,
   mergeUsersById,
   resolveEffectiveDepartmentFilter,
+  resolveEkibimTasks,
   resolveSelectedTeamRadio,
+  type TeamScopeStats,
 } from "./utils/teamFilterHelpers";
 import {
   KANBAN_BRAND,
@@ -482,7 +485,10 @@ function KanbanPage() {
   const [isManager, setIsManager] = useState(false);
   const [permissionsReady, setPermissionsReady] = useState(false);
   const [assigneesExpanded, setAssigneesExpanded] = useState(false);
+  const [teamScopeStats, setTeamScopeStats] = useState<Record<number, TeamScopeStats>>({});
   const [viewMode, setViewMode] = useState<"kanban" | "list" | "people">("kanban");
+  const assigneeDataRef = useRef<UserAppDtoWithoutPhoto[]>([]);
+  const isAdminUserRef = useRef(false);
   const [viewContext] = useState<ViewContext>("all-projects");
   const [currentProjectFilter, setCurrentProjectFilter] = useState<string>("All");
   const [currentDueDateFilter, setCurrentDueDateFilter] = useState<"All" | "overdue" | "today" | "thisWeek" | "noDueDate">("All");
@@ -533,6 +539,14 @@ function KanbanPage() {
   useEffect(() => {
     selectedRadioRef.current = selectedRadio;
   }, [selectedRadio]);
+
+  useEffect(() => {
+    assigneeDataRef.current = assigneeData;
+  }, [assigneeData]);
+
+  useEffect(() => {
+    isAdminUserRef.current = isAdminUser;
+  }, [isAdminUser]);
 
   // ── Mobile detection ──────────────────────────────────────────────────────
 
@@ -674,74 +688,137 @@ function KanbanPage() {
 
   // ── Data fetchers ─────────────────────────────────────────────────────────
 
+  const loadTeamUsers = async (): Promise<UserAppDtoWithoutPhoto[]> => {
+    const conf = getConfiguration();
+    const kanbanApi = new KanbanApi(conf);
+    const userApi = new UserApi(conf);
+    const calendarApi = new UserCalendarApi(conf);
+
+    const [managerUsersRes, departmentRes] = await Promise.allSettled([
+      kanbanApi.apiKanbanGetUsersByAdminAndManagerGet(),
+      userApi.apiUserUserDepartmentGet(),
+    ]);
+
+    const managerUsers =
+      managerUsersRes.status === "fulfilled" ? managerUsersRes.value.data ?? [] : [];
+
+    let departmentUsers: UserAppDtoWithoutPhoto[] = [];
+    const userDepartment =
+      departmentRes.status === "fulfilled" ? departmentRes.value.data : undefined;
+    const departmentId = userDepartment?.id;
+    const departmentText = userDepartment?.departmentText ?? undefined;
+
+    // Pull the user's department setting + team (same source as calendar) so Ekibim is complete.
+    if (departmentId) {
+      try {
+        const teamRes = await calendarApi.apiUserCalendarGetUsersByDepartmentAndLevelGet(
+          departmentId
+        );
+        departmentUsers = (teamRes.data ?? []).map((user) => ({
+          id: user.id ?? undefined,
+          firstName: user.firstName ?? undefined,
+          lastName: user.lastName ?? undefined,
+          departmentText,
+          userName: user.userName ?? undefined,
+          email: user.email ?? undefined,
+        }));
+      } catch (error) {
+        console.error("Error loading department team users for kanban:", error);
+      }
+    }
+
+    return mergeUsersById(managerUsers, departmentUsers);
+  };
+
   const fetchUsers = async (withBusy = true) => {
     try {
       if (withBusy) dispatchBusy({ isBusy: true });
-      const conf = getConfiguration();
-      const kanbanApi = new KanbanApi(conf);
-      const userApi = new UserApi(conf);
-      const calendarApi = new UserCalendarApi(conf);
-
-      const [managerUsersRes, departmentRes] = await Promise.allSettled([
-        kanbanApi.apiKanbanGetUsersByAdminAndManagerGet(),
-        userApi.apiUserUserDepartmentGet(),
-      ]);
-
-      const managerUsers =
-        managerUsersRes.status === "fulfilled" ? managerUsersRes.value.data ?? [] : [];
-
-      let departmentUsers: UserAppDtoWithoutPhoto[] = [];
-      const userDepartment =
-        departmentRes.status === "fulfilled" ? departmentRes.value.data : undefined;
-      const departmentId = userDepartment?.id;
-      const departmentText = userDepartment?.departmentText ?? undefined;
-
-      // Pull the user's department setting + team (same source as calendar) so Ekibim is complete.
-      if (departmentId) {
-        try {
-          const teamRes = await calendarApi.apiUserCalendarGetUsersByDepartmentAndLevelGet(
-            departmentId
-          );
-          departmentUsers = (teamRes.data ?? []).map((user) => ({
-            id: user.id ?? undefined,
-            firstName: user.firstName ?? undefined,
-            lastName: user.lastName ?? undefined,
-            departmentText,
-            userName: user.userName ?? undefined,
-            email: user.email ?? undefined,
-          }));
-        } catch (error) {
-          console.error("Error loading department team users for kanban:", error);
-        }
-      }
-
-      setAssigneeData(mergeUsersById(managerUsers, departmentUsers));
+      const users = await loadTeamUsers();
+      assigneeDataRef.current = users;
+      setAssigneeData(users);
       if (withBusy) dispatchBusy({ isBusy: false });
+      return users;
     } catch (error) {
       console.log(error);
       if (withBusy) dispatchBusy({ isBusy: false });
+      return [] as UserAppDtoWithoutPhoto[];
     }
   };
 
-  const fetchedKanbanData = async (withBusy = true, projectId?: string | null) => {
+  const loadKanbanItemsForRadio = async (
+    radio: number,
+    projectId: string | undefined,
+    teamUsers: UserAppDtoWithoutPhoto[]
+  ): Promise<KanbanTasksListDtoFixed[]> => {
+    const api = new KanbanApi(getConfiguration());
+
+    if (radio === 2) {
+      const teamIds = teamUsers.map((u) => u.id ?? "").filter(Boolean);
+      const teamRes = await api.apiKanbanGet(2, projectId);
+      const teamTasks = (teamRes.data ?? []).map((item) => mapKanbanItem(item));
+
+      // Kanban admin / Herkes erişimi varsa ekip board'unu Herkes'ten süz — radio=2 eksik kalabiliyor.
+      if (isAdminUserRef.current && teamIds.length > 0) {
+        try {
+          const everyoneRes = await api.apiKanbanGet(3, projectId);
+          const everyoneTasks = (everyoneRes.data ?? []).map((item) => mapKanbanItem(item));
+          return resolveEkibimTasks(teamIds, teamTasks, everyoneTasks);
+        } catch (error) {
+          console.error("Error loading Herkes data for Ekibim filter:", error);
+        }
+      }
+      return teamTasks;
+    }
+
+    const response = await api.apiKanbanGet(radio, projectId);
+    return (response.data ?? []).map((item) => mapKanbanItem(item));
+  };
+
+  const fetchedKanbanData = async (
+    withBusy = true,
+    projectId?: string | null,
+    teamUsers: UserAppDtoWithoutPhoto[] = assigneeDataRef.current
+  ) => {
     try {
       if (withBusy) dispatchBusy({ isBusy: true });
-      const api = new KanbanApi(getConfiguration());
-      const response = await api.apiKanbanGet(selectedRadioRef.current, projectId ?? undefined);
-      console.log("response.data", response.data);
-      if (response.data.length > 0) {
-        const fixedData = response.data.map((item: KanbanTasksListDto) => mapKanbanItem(item));
-        setAllData(fixedData);
-        setFilteredData(fixedData);
-      } else {
-        setAllData([]);
-        setFilteredData([]);
-      }
+      const fixedData = await loadKanbanItemsForRadio(
+        selectedRadioRef.current,
+        projectId ?? undefined,
+        teamUsers
+      );
+      setAllData(fixedData);
+      setFilteredData(fixedData);
+      setTeamScopeStats((prev) => ({
+        ...prev,
+        [selectedRadioRef.current]: {
+          people: countUniqueAssignees(fixedData),
+          tasks: fixedData.length,
+        },
+      }));
       if (withBusy) dispatchBusy({ isBusy: false });
     } catch (error) {
       console.error("Error fetching kanban data:", error);
       if (withBusy) dispatchBusy({ isBusy: false });
     }
+  };
+
+  const fetchTeamScopeStats = async (
+    radios: number[],
+    teamUsers: UserAppDtoWithoutPhoto[],
+    projectId?: string | null
+  ) => {
+    const entries = await Promise.all(
+      radios.map(async (radio) => {
+        try {
+          const items = await loadKanbanItemsForRadio(radio, projectId ?? undefined, teamUsers);
+          return [radio, { people: countUniqueAssignees(items), tasks: items.length }] as const;
+        } catch (error) {
+          console.error(`Error loading team scope stats for radio ${radio}:`, error);
+          return [radio, { people: 0, tasks: 0 }] as const;
+        }
+      })
+    );
+    setTeamScopeStats(Object.fromEntries(entries));
   };
 
   const deleteKanbanData = useCallback(async (id: string) => {
@@ -1077,7 +1154,10 @@ function KanbanPage() {
     let cancelled = false;
     const fetchData = async () => {
       dispatchBusy({ isBusy: true });
-      await Promise.all([fetchUsers(false), fetchedKanbanData(false, null)]);
+      // Team roster first — Ekibim board may filter Herkes by these ids.
+      const teamUsers = await fetchUsers(false);
+      if (cancelled) return;
+      await fetchedKanbanData(false, null, teamUsers);
       if (cancelled) return;
       dispatchBusy({ isBusy: false });
       setBoardReady(true);
@@ -1088,6 +1168,28 @@ function KanbanPage() {
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [permissionsReady, selectedRadio, radioItems]);
+
+  useEffect(() => {
+    if (!permissionsReady || !boardReady) return;
+    let cancelled = false;
+    const loadStats = async () => {
+      const teamUsers =
+        assigneeDataRef.current.length > 0
+          ? assigneeDataRef.current
+          : await loadTeamUsers();
+      if (cancelled) return;
+      await fetchTeamScopeStats(
+        radioItems.map((r) => r.value),
+        teamUsers,
+        null
+      );
+    };
+    void loadStats();
+    return () => {
+      cancelled = true;
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [permissionsReady, boardReady, isAdminUser, isManager, hasPerm]);
 
   useEffect(() => {
     setAssigneesExpanded(false);
@@ -1248,25 +1350,53 @@ function KanbanPage() {
                         Ekipler
                       </p>
                       <div className="space-y-0.5">
-                        {radioItems.map(({ value, label }) => (
-                          <button
-                            key={value}
-                            type="button"
-                            onClick={() => setSelectedRadio(value)}
-                            className={cn(
-                              "flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm transition-colors",
-                              selectedRadio === value ? kanbanActiveFilterClass : kanbanIdleFilterClass
-                            )}
-                          >
-                            {selectedRadio === value && (
-                              <span
-                                className="h-1.5 w-1.5 shrink-0 rounded-full"
-                                style={{ backgroundColor: KANBAN_BRAND.primary }}
-                              />
-                            )}
-                            {label}
-                          </button>
-                        ))}
+                        {radioItems.map(({ value, label }) => {
+                          const scope = teamScopeStats[value];
+                          const peopleCount =
+                            value === 2 && !scope
+                              ? assigneeData.filter((u) => u.id).length
+                              : scope?.people;
+                          const isActive = selectedRadio === value;
+                          return (
+                            <button
+                              key={value}
+                              type="button"
+                              onClick={() => setSelectedRadio(value)}
+                              className={cn(
+                                "flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm transition-colors",
+                                isActive ? kanbanActiveFilterClass : kanbanIdleFilterClass
+                              )}
+                              aria-label={
+                                peopleCount != null
+                                  ? `${label}, ${peopleCount} kişinin görevi`
+                                  : label
+                              }
+                            >
+                              {isActive && (
+                                <span
+                                  className="h-1.5 w-1.5 shrink-0 rounded-full"
+                                  style={{ backgroundColor: KANBAN_BRAND.primary }}
+                                />
+                              )}
+                              <span className="flex-1 truncate">{label}</span>
+                              {peopleCount != null && (
+                                <span
+                                  className={cn(
+                                    "shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums min-w-[20px] text-center",
+                                    isActive ? kanbanActiveCountClass : kanbanIdleCountClass
+                                  )}
+                                  title={
+                                    scope
+                                      ? `${scope.people} kişinin görevi · ${scope.tasks} görev`
+                                      : `${peopleCount} ekip üyesi`
+                                  }
+                                >
+                                  {peopleCount}
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
                       </div>
                   </div>
 

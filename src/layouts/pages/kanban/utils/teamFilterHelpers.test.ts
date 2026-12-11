@@ -3,8 +3,10 @@ import {
   buildDepartmentItems,
   buildDepartmentUserMap,
   buildUniqueAssignees,
+  countUniqueAssignees,
   mergeUsersById,
   resolveEffectiveDepartmentFilter,
+  resolveEkibimTasks,
   resolveSelectedTeamRadio,
 } from "./teamFilterHelpers";
 
@@ -80,5 +82,34 @@ describe("mergeUsersById", () => {
       [{ id: "1", firstName: "Ali" }, { id: "2", firstName: "Ayşe" }]
     );
     expect(merged.map((u) => u.id)).toEqual(["1", "2"]);
+  });
+});
+
+describe("countUniqueAssignees", () => {
+  it("counts distinct assignees with tasks", () => {
+    expect(
+      countUniqueAssignees([
+        { AssigneeId: "1" },
+        { AssigneeId: "1" },
+        { AssigneeId: "2" },
+        { AssigneeId: " " },
+      ])
+    ).toBe(2);
+  });
+});
+
+describe("resolveEkibimTasks", () => {
+  it("filters Herkes tasks down to the team roster when available", () => {
+    const result = resolveEkibimTasks(
+      ["1", "2"],
+      [{ AssigneeId: "9" }],
+      [{ AssigneeId: "1" }, { AssigneeId: "2" }, { AssigneeId: "9" }]
+    );
+    expect(result.map((t) => t.AssigneeId)).toEqual(["1", "2"]);
+  });
+
+  it("falls back to radio=2 tasks when Herkes data is unavailable", () => {
+    const teamTasks = [{ AssigneeId: "1" }, { AssigneeId: "3" }];
+    expect(resolveEkibimTasks(["1", "2"], teamTasks, null)).toEqual(teamTasks);
   });
 });
