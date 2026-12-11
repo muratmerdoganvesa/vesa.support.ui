@@ -17,6 +17,7 @@ import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable"
 import { ChevronLeft, ChevronRight, Folder, InboxIcon } from "lucide-react";
 import { KanbanTasksListDtoFixed } from "../utils/fetchKanbanData";
 import { KanbanColumn as KanbanColumnType, getStatusLabel } from "../types/kanban.types";
+import { sortKanbanNewestFirst } from "../utils/kanbanHelpers";
 import KanbanSortableCard from "./KanbanSortableCard";
 import KanbanCard from "./KanbanCard";
 import { cn } from "lib/utils";
@@ -262,12 +263,14 @@ const AllProjectsBoard = ({
   onCardStatusChange,
   onCardClick,
 }: AllProjectsBoardProps) => {
-  const [localData, setLocalData] = useState<KanbanTasksListDtoFixed[]>(data);
+  const [localData, setLocalData] = useState<KanbanTasksListDtoFixed[]>(() =>
+    sortKanbanNewestFirst(data)
+  );
   const [activeCard, setActiveCard] = useState<KanbanTasksListDtoFixed | null>(null);
   const targetStatusRef = useRef<string | null>(null);
 
   useEffect(() => {
-    setLocalData(data);
+    setLocalData(sortKanbanNewestFirst(data));
   }, [data]);
 
   const sensors = useSensors(
@@ -328,7 +331,7 @@ const AllProjectsBoard = ({
   const handleDragCancel = () => {
     setActiveCard(null);
     targetStatusRef.current = null;
-    setLocalData(data);
+    setLocalData(sortKanbanNewestFirst(data));
   };
 
   const handleDragEnd = async (event: DragEndEvent) => {
@@ -339,13 +342,13 @@ const AllProjectsBoard = ({
     const activeId = String(active.id);
     const originalCard = data.find((c) => c.Id === activeId);
     if (!originalCard) {
-      setLocalData(data);
+      setLocalData(sortKanbanNewestFirst(data));
       return;
     }
 
     // Dropped outside any droppable (or ESC cancel) — revert optimistic UI
     if (!over) {
-      setLocalData(data);
+      setLocalData(sortKanbanNewestFirst(data));
       return;
     }
 
@@ -355,7 +358,7 @@ const AllProjectsBoard = ({
       : (data.find((c) => c.Id === overId) ?? localData.find((c) => c.Id === overId))?.Status ?? null;
 
     if (!targetStatus || targetStatus === originalCard.Status) {
-      setLocalData(data);
+      setLocalData(sortKanbanNewestFirst(data));
       return;
     }
 
