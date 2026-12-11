@@ -241,6 +241,7 @@ const KanbanBoardShell = ({
           aria-label="Atanan kişi filtresi"
         >
           <option value="All">Atanan kişi</option>
+          <option value="__unassigned__">Atanmamış</option>
           {uniqueAssignees.map(({ id, name }) => (
             <option key={id} value={id}>
               {name}
