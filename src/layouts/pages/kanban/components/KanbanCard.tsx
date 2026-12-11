@@ -152,7 +152,7 @@ const KanbanCard: React.FC<KanbanCardProps> = ({ data }) => {
             {initials}
           </span>
           <span className="truncate text-[11px] font-medium text-slate-600">
-            {assigneeName || "—"}
+            {assigneeName || "Atanmamış"}
           </span>
         </div>
         {dueLabel && (

@@ -3,6 +3,7 @@ export type DepartmentUserLike = {
   departmentText?: string | null;
   firstName?: string | null;
   lastName?: string | null;
+  isBlocked?: boolean | null;
 };
 
 export type TaskAssigneeLike = {
@@ -54,9 +55,20 @@ export const resolveEffectiveDepartmentFilter = (
   return "All";
 };
 
+/** Pasif = UserApp.isBlocked === true (users settings "Pasif"). */
+export const isActiveKanbanUser = (user: {
+  isBlocked?: boolean | null;
+}): boolean => user.isBlocked !== true;
+
+export const filterActiveKanbanUsers = <
+  T extends { id?: string | null; isBlocked?: boolean | null }
+>(
+  users: T[]
+): T[] => users.filter((u) => Boolean(u.id) && isActiveKanbanUser(u));
+
 export const buildUniqueAssignees = (
   users: DepartmentUserLike[],
-  tasks: TaskAssigneeLike[],
+  _tasks: TaskAssigneeLike[],
   departmentFilter: string,
   /** When set (self + descendants), users in any matching department name are kept. */
   departmentMatchNames?: Set<string> | null
@@ -66,21 +78,14 @@ export const buildUniqueAssignees = (
     departmentMatchNames ??
     (departmentFilter !== "All" ? new Set([departmentFilter]) : null);
 
+  // Active roster only — never reintroduce Pasif (isBlocked) users via Done-task history.
   for (const user of users) {
     if (!user.id) continue;
+    if (!isActiveKanbanUser(user as { isBlocked?: boolean | null })) continue;
     const dept = user.departmentText?.trim() ?? "";
     if (matchNames && !matchNames.has(dept)) continue;
     const name = `${user.firstName ?? ""} ${user.lastName ?? ""}`.trim();
     if (name) byId.set(user.id, name);
-  }
-
-  // Keep people who have tasks even if they are missing from the users API payload.
-  for (const task of tasks) {
-    const id = task.AssigneeId?.trim();
-    const name = task.Assignee?.trim();
-    if (!id || !name || byId.has(id)) continue;
-    if (matchNames) continue;
-    byId.set(id, name);
   }
 
   return Array.from(byId.entries())

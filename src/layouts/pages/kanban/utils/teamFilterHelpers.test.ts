@@ -40,13 +40,27 @@ describe("buildUniqueAssignees", () => {
     expect(buildUniqueAssignees(users, [], "SAP MM").map((u) => u.id)).toEqual(["1", "3"]);
   });
 
-  it("includes task assignees missing from the users payload when filter is All", () => {
+  it("does not reintroduce task-only assignees (e.g. Pasif isBlocked history)", () => {
     const result = buildUniqueAssignees(
       users,
       [{ AssigneeId: "9", Assignee: "Zeynep Korkmaz" }],
       "All"
     );
-    expect(result.map((u) => u.id)).toContain("9");
+    expect(result.map((u) => u.id)).not.toContain("9");
+  });
+
+  it("skips users marked isBlocked in the assignee filter", () => {
+    const withBlocked = [
+      ...users,
+      {
+        id: "9",
+        departmentText: "SAP MM",
+        firstName: "Eski",
+        lastName: "Çalışan",
+        isBlocked: true,
+      },
+    ];
+    expect(buildUniqueAssignees(withBlocked, [], "All").map((u) => u.id)).not.toContain("9");
   });
 
   it("keeps users from descendant department names when match set is provided", () => {

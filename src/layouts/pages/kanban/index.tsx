@@ -11,7 +11,11 @@ import PeopleStatsView from "./components/PeopleStatsView";
 // import KanbanCalendarView from "./components/KanbanCalendarView"; // takvim görünümü devre dışı
 import KanbanStatsDialog from "./components/KanbanStatsDialog";
 import { useProjectCatalog } from "./hooks/useProjectCatalog";
-import { buildPersonStats, toPersonRoster } from "./utils/buildPersonStats";
+import {
+  buildPersonStats,
+  findAssigneesOutsideRoster,
+  toPersonRoster,
+} from "./utils/buildPersonStats";
 import { isOverdue, isDueToday, isDueThisWeek, formatDueDate, getDueDateStatus } from "./utils/dueDateHelpers";
 
 import {
@@ -36,6 +40,7 @@ import {
   buildUniqueAssignees,
   collectUserIdsForDepartments,
   countUniqueAssignees,
+  filterActiveKanbanUsers,
   mergeUsersById,
   resolveEffectiveDepartmentFilter,
   resolveSelectedTeamRadio,
@@ -821,20 +826,22 @@ function KanbanPage() {
     return teamScopeRes.data ?? [];
   };
 
-  /** Atama havuzu — admin için tüm kullanıcılar (görev oluşturma / Herkes filtresi) */
+  /** Atama havuzu — admin için tüm aktif kullanıcılar (görev oluşturma / Herkes filtresi) */
   const loadAssigneePool = async (): Promise<UserAppDtoWithoutPhoto[]> => {
     const kanbanApi = new KanbanApi(getConfiguration());
     const [poolRes, departmentUsers] = await Promise.all([
       kanbanApi.apiKanbanGetUsersByAdminAndManagerGet(),
       loadDepartmentCalendarUsers(),
     ]);
-    return mergeUsersById(poolRes.data ?? [], departmentUsers);
+    // Pasif (isBlocked): never in assignee pool / Herkes roster / pickers.
+    return filterActiveKanbanUsers(mergeUsersById(poolRes.data ?? [], departmentUsers));
   };
 
   const fetchUsers = async (withBusy = true, depth: 1 | 2 = ekibimTeamDepthRef.current) => {
     try {
       if (withBusy) dispatchBusy({ isBusy: true });
-      const [pool, team] = await Promise.all([loadAssigneePool(), loadEkibimTeamUsers(depth)]);
+      const [pool, teamRaw] = await Promise.all([loadAssigneePool(), loadEkibimTeamUsers(depth)]);
+      const team = filterActiveKanbanUsers(teamRaw);
       assigneeDataRef.current = pool;
       ekibimTeamUsersRef.current = team;
       setAssigneeData(pool);
@@ -856,15 +863,27 @@ function KanbanPage() {
   ): Promise<KanbanTasksListDtoFixed[]> => {
     const api = new KanbanApi(getConfiguration());
 
+    const notePassiveUnassigned = (headers: Record<string, unknown> | undefined) => {
+      const raw =
+        headers?.["x-kanban-open-unassigned-from-passive"] ??
+        headers?.["X-Kanban-Open-Unassigned-From-Passive"];
+      if (raw == null || raw === "") return;
+      console.info(
+        `[Kanban] Open tasks shown as Atanmamış (assignee isBlocked/Pasif): ${String(raw)}`
+      );
+    };
+
     // Ekibim: depth-limited backend team scope (default 1).
     if (radio === 2) {
       const teamRes = await api.apiKanbanGet(2, projectId, {
         params: { teamDepth: depth },
       });
+      notePassiveUnassigned(teamRes.headers as Record<string, unknown> | undefined);
       return (teamRes.data ?? []).map((item) => mapKanbanItem(item));
     }
 
     const response = await api.apiKanbanGet(radio, projectId);
+    notePassiveUnassigned(response.headers as Record<string, unknown> | undefined);
     return (response.data ?? []).map((item) => mapKanbanItem(item));
   };
 
@@ -905,37 +924,33 @@ function KanbanPage() {
     }
   };
 
-  const fetchTeamScopeStats = async (
+  /**
+   * People counts come from rosters (cheap). Do NOT prefetch full Herkes/Ekibim
+   * task boards just to fill pill task counts — that made Herkes take 25s+.
+   * Task counts update when that scope is actually loaded via fetchedKanbanData.
+   */
+  const syncRosterPeopleCounts = (
     radios: number[],
-    teamUsers: UserAppDtoWithoutPhoto[],
-    projectId?: string | null
+    teamUsers: UserAppDtoWithoutPhoto[] = ekibimTeamUsersRef.current
   ) => {
-    const entries = await Promise.all(
-      radios.map(async (radio) => {
-        try {
-          const items = await loadKanbanItemsForRadio(radio, projectId ?? undefined, teamUsers);
-          const rosterPeople =
-            radio === 2
+    setTeamScopeStats((prev) => {
+      const next = { ...prev };
+      for (const radio of radios) {
+        const people =
+          radio === 1
+            ? 1
+            : radio === 2
               ? teamUsers.filter((u) => u.id).length
               : radio === 3
                 ? assigneeDataRef.current.filter((u) => u.id).length
-                : radio === 1
-                  ? 1
-                  : countUniqueAssignees(items);
-          return [
-            radio,
-            {
-              people: rosterPeople > 0 ? rosterPeople : countUniqueAssignees(items),
-              tasks: items.length,
-            },
-          ] as const;
-        } catch (error) {
-          console.error(`Error loading team scope stats for radio ${radio}:`, error);
-          return [radio, { people: 0, tasks: 0 }] as const;
-        }
-      })
-    );
-    setTeamScopeStats(Object.fromEntries(entries));
+                : prev[radio]?.people ?? 0;
+        next[radio] = {
+          people,
+          tasks: prev[radio]?.tasks ?? 0,
+        };
+      }
+      return next;
+    });
   };
 
   const deleteKanbanData = useCallback(async (id: string) => {
@@ -1220,7 +1235,9 @@ function KanbanPage() {
     if (priority !== "All") {
       filtered = filtered.filter((item) => item.Priority === priority);
     }
-    if (assigneeId !== "All") {
+    if (assigneeId === "__unassigned__") {
+      filtered = filtered.filter((item) => !item.AssigneeId?.trim());
+    } else if (assigneeId !== "All") {
       filtered = filtered.filter((item) => item.AssigneeId === assigneeId);
     }
     if (projectFilter === "__no_project__") {
@@ -1279,11 +1296,18 @@ function KanbanPage() {
     let cancelled = false;
     const fetchData = async () => {
       setScopeLoading(true);
+      // Clear previous scope so KPIs/cards never mix old tasks with new people counts.
+      setAllData([]);
+      setFilteredData([]);
       dispatchBusy({ isBusy: true });
       try {
         // Assignee pool (Herkes) + Ekibim team roster (teamScope) separately.
         const teamUsers = await fetchUsers(false);
         if (cancelled) return;
+        syncRosterPeopleCounts(
+          radioItems.map((r) => r.value),
+          teamUsers
+        );
         await fetchedKanbanData(false, null, teamUsers);
         if (cancelled) return;
         setBoardReady(true);
@@ -1314,25 +1338,9 @@ function KanbanPage() {
 
   useEffect(() => {
     if (!permissionsReady || !boardReady) return;
-    let cancelled = false;
-    const loadStats = async () => {
-      const teamUsers =
-        ekibimTeamUsersRef.current.length > 0
-          ? ekibimTeamUsersRef.current
-          : await loadEkibimTeamUsers(ekibimTeamDepthRef.current);
-      if (cancelled) return;
-      await fetchTeamScopeStats(
-        radioItems.map((r) => r.value),
-        teamUsers,
-        null
-      );
-    };
-    void loadStats();
-    return () => {
-      cancelled = true;
-    };
+    syncRosterPeopleCounts(radioItems.map((r) => r.value));
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [permissionsReady, boardReady, isAdminUser, isManager, hasPerm, ekibimTeamDepth]);
+  }, [permissionsReady, boardReady, isAdminUser, isManager, hasPerm, ekibimTeamDepth, ekibimTeamUsers, assigneeData]);
 
   // ── Open task dialog from /board/.../card/:cardId (or ?cardId=) deep-links ─
 
@@ -1405,16 +1413,31 @@ function KanbanPage() {
     ]
   );
 
-  const personStats = useMemo(() => {
+  const personRoster = useMemo(() => {
     const rosterUsers =
       selectedRadio === 2
         ? ekibimTeamUsers
         : selectedRadio === 3
           ? assigneeData
           : [];
-    const roster = rosterUsers.length > 0 ? toPersonRoster(rosterUsers) : undefined;
-    return buildPersonStats(filteredData, roster);
-  }, [filteredData, selectedRadio, ekibimTeamUsers, assigneeData]);
+    return rosterUsers.length > 0 ? toPersonRoster(rosterUsers) : undefined;
+  }, [selectedRadio, ekibimTeamUsers, assigneeData]);
+
+  const personStats = useMemo(
+    () => buildPersonStats(filteredData, personRoster),
+    [filteredData, personRoster]
+  );
+
+  // Herkes: task assignees outside the people pool (pill vs old inflated card).
+  useEffect(() => {
+    if (selectedRadio !== 3 || !personRoster || personRoster.length === 0) return;
+    const extras = findAssigneesOutsideRoster(allData, personRoster);
+    if (extras.length === 0) return;
+    console.info(
+      `[Kanban Herkes] ${extras.length} task assignee(s) outside people pool (excluded from Kişi sayısı):`,
+      extras.map((e) => `${e.name} (${e.taskCount} tasks, id=${e.userId})`)
+    );
+  }, [selectedRadio, personRoster, allData]);
 
   const handlePersonClick = useCallback(
     (userId: string) => {
@@ -1543,7 +1566,11 @@ function KanbanPage() {
             onRowClick={handleCardClick}
           />
         ) : viewMode === "people" ? (
-          <PeopleStatsView stats={personStats} onPersonClick={handlePersonClick} />
+          <PeopleStatsView
+            stats={personStats}
+            onPersonClick={handlePersonClick}
+            loading={scopeLoading}
+          />
         ) : viewContext === "all-projects" ? (
           filteredData.length === 0 ? (
             <p className="py-16 text-center text-sm text-slate-400">Görev bulunamadı</p>
