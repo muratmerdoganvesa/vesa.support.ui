@@ -25,6 +25,12 @@ export type PersonRosterEntry = {
   name: string;
 };
 
+export type OutsideRosterAssignee = {
+  userId: string;
+  name: string;
+  taskCount: number;
+};
+
 const EMPTY_BY_STATUS: Record<KanbanStatus, number> = {
   Backlog: 0,
   Realization: 0,
@@ -57,11 +63,46 @@ export const toPersonRoster = (
     .filter((u): u is typeof u & { id: string } => Boolean(u.id))
     .map((u) => ({ userId: u.id, name: displayName(u) }));
 
+/**
+ * Assignees who have tasks in the current board payload but are not in the
+ * people roster used for pills / Kişi sayısı (e.g. Herkes pool vs org chart).
+ */
+export const findAssigneesOutsideRoster = (
+  tasks: KanbanTasksListDtoFixed[],
+  roster: PersonRosterEntry[]
+): OutsideRosterAssignee[] => {
+  const rosterIds = new Set(roster.map((r) => r.userId));
+  const extras = new Map<string, OutsideRosterAssignee>();
+
+  for (const task of tasks) {
+    if (!task.AssigneeId || !task.Assignee) continue;
+    if (rosterIds.has(task.AssigneeId)) continue;
+
+    const existing = extras.get(task.AssigneeId);
+    if (existing) {
+      existing.taskCount += 1;
+      continue;
+    }
+    extras.set(task.AssigneeId, {
+      userId: task.AssigneeId,
+      name: task.Assignee,
+      taskCount: 1,
+    });
+  }
+
+  return Array.from(extras.values()).sort((a, b) =>
+    a.name.localeCompare(b.name, "tr")
+  );
+};
+
 export const buildPersonStats = (
   tasks: KanbanTasksListDtoFixed[],
   roster?: PersonRosterEntry[]
 ): PersonKanbanStats[] => {
   const map = new Map<string, PersonKanbanStats>();
+  const rosterIds = roster
+    ? new Set(roster.map((r) => r.userId).filter(Boolean))
+    : null;
 
   const ensurePerson = (userId: string, name: string) => {
     const existing = map.get(userId);
@@ -88,6 +129,9 @@ export const buildPersonStats = (
 
   for (const task of tasks) {
     if (!task.AssigneeId || !task.Assignee) continue;
+    // When a roster is provided (Ekibim / Herkes), keep Kişi sayısı aligned with
+    // the pill: do not inflate the list with task-only outsiders.
+    if (rosterIds && !rosterIds.has(task.AssigneeId)) continue;
 
     const person = ensurePerson(task.AssigneeId, task.Assignee);
     person.total += 1;

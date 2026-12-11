@@ -11,7 +11,11 @@ import PeopleStatsView from "./components/PeopleStatsView";
 // import KanbanCalendarView from "./components/KanbanCalendarView"; // takvim görünümü devre dışı
 import KanbanStatsDialog from "./components/KanbanStatsDialog";
 import { useProjectCatalog } from "./hooks/useProjectCatalog";
-import { buildPersonStats, toPersonRoster } from "./utils/buildPersonStats";
+import {
+  buildPersonStats,
+  findAssigneesOutsideRoster,
+  toPersonRoster,
+} from "./utils/buildPersonStats";
 import { isOverdue, isDueToday, isDueThisWeek, formatDueDate, getDueDateStatus } from "./utils/dueDateHelpers";
 
 import {
@@ -1405,16 +1409,31 @@ function KanbanPage() {
     ]
   );
 
-  const personStats = useMemo(() => {
+  const personRoster = useMemo(() => {
     const rosterUsers =
       selectedRadio === 2
         ? ekibimTeamUsers
         : selectedRadio === 3
           ? assigneeData
           : [];
-    const roster = rosterUsers.length > 0 ? toPersonRoster(rosterUsers) : undefined;
-    return buildPersonStats(filteredData, roster);
-  }, [filteredData, selectedRadio, ekibimTeamUsers, assigneeData]);
+    return rosterUsers.length > 0 ? toPersonRoster(rosterUsers) : undefined;
+  }, [selectedRadio, ekibimTeamUsers, assigneeData]);
+
+  const personStats = useMemo(
+    () => buildPersonStats(filteredData, personRoster),
+    [filteredData, personRoster]
+  );
+
+  // Herkes: task assignees outside the people pool (pill vs old inflated card).
+  useEffect(() => {
+    if (selectedRadio !== 3 || !personRoster || personRoster.length === 0) return;
+    const extras = findAssigneesOutsideRoster(allData, personRoster);
+    if (extras.length === 0) return;
+    console.info(
+      `[Kanban Herkes] ${extras.length} task assignee(s) outside people pool (excluded from Kişi sayısı):`,
+      extras.map((e) => `${e.name} (${e.taskCount} tasks, id=${e.userId})`)
+    );
+  }, [selectedRadio, personRoster, allData]);
 
   const handlePersonClick = useCallback(
     (userId: string) => {
