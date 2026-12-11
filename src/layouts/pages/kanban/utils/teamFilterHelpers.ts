@@ -1,0 +1,108 @@
+export type DepartmentUserLike = {
+  id?: string | null;
+  departmentText?: string | null;
+  firstName?: string | null;
+  lastName?: string | null;
+};
+
+export type TaskAssigneeLike = {
+  AssigneeId?: string | null;
+  Assignee?: string | null;
+};
+
+export const buildDepartmentUserMap = (
+  users: DepartmentUserLike[]
+): Map<string, string[]> => {
+  const map = new Map<string, string[]>();
+  for (const user of users) {
+    const dept = user.departmentText?.trim();
+    if (!dept || !user.id) continue;
+    const existing = map.get(dept) ?? [];
+    if (!existing.includes(user.id)) existing.push(user.id);
+    map.set(dept, existing);
+  }
+  return map;
+};
+
+/**
+ * Departments that currently have at least one task assignee.
+ * Used for the sidebar filter list only — never auto-applied.
+ */
+export const buildDepartmentItems = (
+  departmentUserMap: Map<string, string[]>,
+  tasks: TaskAssigneeLike[]
+): string[] =>
+  Array.from(departmentUserMap.keys())
+    .filter((dept) => {
+      const userIds = departmentUserMap.get(dept) ?? [];
+      return tasks.some((task) => task.AssigneeId && userIds.includes(task.AssigneeId));
+    })
+    .sort((a, b) => a.localeCompare(b, "tr"));
+
+/**
+ * Keep "All" as the default even when only one department has tasks.
+ * Auto-selecting a single department hid other team members/tasks.
+ */
+export const resolveEffectiveDepartmentFilter = (
+  departmentItems: string[],
+  currentDepartmentFilter: string
+): string => {
+  if (departmentItems.length === 0) return "All";
+  if (currentDepartmentFilter !== "All" && departmentItems.includes(currentDepartmentFilter)) {
+    return currentDepartmentFilter;
+  }
+  return "All";
+};
+
+export const buildUniqueAssignees = (
+  users: DepartmentUserLike[],
+  tasks: TaskAssigneeLike[],
+  departmentFilter: string
+): Array<{ id: string; name: string }> => {
+  const byId = new Map<string, string>();
+
+  for (const user of users) {
+    if (!user.id) continue;
+    if (departmentFilter !== "All" && user.departmentText?.trim() !== departmentFilter) {
+      continue;
+    }
+    const name = `${user.firstName ?? ""} ${user.lastName ?? ""}`.trim();
+    if (name) byId.set(user.id, name);
+  }
+
+  // Keep people who have tasks even if they are missing from the users API payload.
+  for (const task of tasks) {
+    const id = task.AssigneeId?.trim();
+    const name = task.Assignee?.trim();
+    if (!id || !name || byId.has(id)) continue;
+    if (departmentFilter !== "All") continue;
+    byId.set(id, name);
+  }
+
+  return Array.from(byId.entries())
+    .map(([id, name]) => ({ id, name }))
+    .sort((a, b) => a.name.localeCompare(b.name, "tr"));
+};
+
+export const resolveSelectedTeamRadio = (
+  selectedRadio: number,
+  availableRadios: number[],
+  permissionsReady: boolean
+): number => {
+  if (!permissionsReady) return selectedRadio;
+  if (availableRadios.includes(selectedRadio)) return selectedRadio;
+  return availableRadios.includes(1) ? 1 : availableRadios[0] ?? 1;
+};
+
+export const mergeUsersById = <T extends { id?: string | null }>(
+  ...groups: T[][]
+): T[] => {
+  const byId = new Map<string, T>();
+  for (const group of groups) {
+    for (const user of group) {
+      if (!user.id || byId.has(user.id)) continue;
+      byId.set(user.id, user);
+    }
+  }
+  return Array.from(byId.values());
+};
