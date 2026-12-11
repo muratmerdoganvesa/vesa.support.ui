@@ -62,7 +62,7 @@ const ProgressBar = ({ pct, active }: { pct: number; active: boolean }) => (
     <div
       className={cn(
         "h-full rounded-full transition-all duration-500",
-        active ? "bg-indigo-400" : pct === 100 ? "bg-emerald-400" : "bg-indigo-300/60",
+        active ? "bg-[#6b86b0]" : pct === 100 ? "bg-emerald-400" : "bg-[rgba(62,93,143,0.22)]",
       )}
       style={{ width: `${pct}%` }}
     />
@@ -265,17 +265,17 @@ const ProjectFilterDialog = ({
           "group w-full text-left px-4 py-3 rounded-xl border transition-all duration-150",
           "focus:outline-none",
           isActive
-            ? "bg-indigo-50 border-indigo-300 shadow-sm"
+            ? "bg-[rgba(62,93,143,0.08)] border-[rgba(62,93,143,0.35)] shadow-sm"
             : isFocused
               ? "bg-slate-50 border-slate-300"
-              : "bg-white border-slate-200 hover:border-indigo-200 hover:bg-indigo-50/40",
+              : "bg-white border-slate-200 hover:border-[rgba(62,93,143,0.22)] hover:bg-[rgba(62,93,143,0.04)]",
         )}
       >
         <div className="flex items-start gap-3">
           <Folder
             className={cn(
               "w-4 h-4 shrink-0 mt-0.5",
-              isActive ? "text-indigo-500" : "text-slate-400 group-hover:text-indigo-400"
+              isActive ? "text-[rgba(62,93,143,0.08)]0" : "text-slate-400 group-hover:text-[#6b86b0]"
             )}
             aria-hidden
           />
@@ -283,7 +283,7 @@ const ProjectFilterDialog = ({
             <div className="flex items-start gap-2">
               <span className={cn(
                 "text-sm font-medium flex-1 wrap-break-word leading-snug",
-                isActive ? "text-indigo-700" : "text-slate-700"
+                isActive ? "text-[#324d7a]" : "text-slate-700"
               )}>
                 {getProjectLabel(p)}
               </span>
@@ -291,7 +291,7 @@ const ProjectFilterDialog = ({
                 {stats.total > 0 && (
                   <span className={cn(
                     "text-[11px] font-semibold tabular-nums px-1.5 py-0.5 rounded-full",
-                    isActive ? "bg-indigo-100 text-indigo-600" : "bg-slate-100 text-slate-500"
+                    isActive ? "bg-[rgba(62,93,143,0.14)] text-[#3e5d8f]" : "bg-slate-100 text-slate-500"
                   )}>
                     {stats.total}
                   </span>
@@ -318,7 +318,7 @@ const ProjectFilterDialog = ({
                   <Star className="w-3.5 h-3.5" fill={isFav ? "currentColor" : "none"} />
                 </button>
               </div>
-              {isActive && <Check className="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" aria-hidden />}
+              {isActive && <Check className="w-4 h-4 text-[#3e5d8f] shrink-0 mt-0.5" aria-hidden />}
             </div>
             {companyName && (
               <div className="flex items-center gap-1 mt-1">
@@ -341,7 +341,7 @@ const ProjectFilterDialog = ({
       >
         <DialogHeader className="shrink-0 px-6 pt-5 pb-4 border-b border-slate-100">
           <DialogTitle className="text-base font-semibold text-slate-800 flex items-center gap-2">
-            <Folder className="w-4 h-4 text-indigo-500" aria-hidden />
+            <Folder className="w-4 h-4 text-[rgba(62,93,143,0.08)]0" aria-hidden />
             Proje Filtrele
           </DialogTitle>
         </DialogHeader>
@@ -363,7 +363,7 @@ const ProjectFilterDialog = ({
                   placeholder="Şirket ara..."
                   value={companySearch}
                   onChange={(e) => setCompanySearch(e.target.value)}
-                  className="h-7 pl-7 pr-6 text-xs rounded-lg border-slate-200 bg-white focus-visible:ring-indigo-100"
+                  className="h-7 pl-7 pr-6 text-xs rounded-lg border-slate-200 bg-white focus-visible:ring-[rgba(62,93,143,0.14)]"
                 />
                 {companySearch && (
                   <button type="button" onClick={() => setCompanySearch("")} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
@@ -381,18 +381,18 @@ const ProjectFilterDialog = ({
                 className={cn(
                   "w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs text-left transition-colors",
                   companyFilter === "All"
-                    ? "bg-indigo-50 text-indigo-700 font-semibold"
+                    ? "bg-[rgba(62,93,143,0.08)] text-[#324d7a] font-semibold"
                     : "text-slate-600 hover:bg-white hover:text-slate-800"
                 )}
               >
                 <span className={cn(
                   "w-1.5 h-1.5 rounded-full shrink-0",
-                  companyFilter === "All" ? "bg-indigo-500" : "bg-slate-300"
+                  companyFilter === "All" ? "bg-[rgba(62,93,143,0.08)]0" : "bg-slate-300"
                 )} />
                 <span className="flex-1 truncate">Tüm Şirketler</span>
                 <span className={cn(
                   "text-[10px] font-bold tabular-nums px-1 py-0.5 rounded-full shrink-0",
-                  companyFilter === "All" ? "bg-indigo-100 text-indigo-600" : "bg-slate-100 text-slate-400"
+                  companyFilter === "All" ? "bg-[rgba(62,93,143,0.14)] text-[#3e5d8f]" : "bg-slate-100 text-slate-400"
                 )}>
                   {totalCards}
                 </span>
@@ -410,19 +410,19 @@ const ProjectFilterDialog = ({
                     className={cn(
                       "w-full flex items-start gap-2 px-2.5 py-2 rounded-lg text-xs text-left transition-colors",
                       isActive
-                        ? "bg-indigo-50 text-indigo-700 font-semibold"
+                        ? "bg-[rgba(62,93,143,0.08)] text-[#324d7a] font-semibold"
                         : "text-slate-600 hover:bg-white hover:text-slate-800"
                     )}
                   >
                     <span className={cn(
                       "w-1.5 h-1.5 rounded-full shrink-0 mt-1",
-                      isActive ? "bg-indigo-500" : "bg-slate-300"
+                      isActive ? "bg-[rgba(62,93,143,0.08)]0" : "bg-slate-300"
                     )} />
                     <div className="flex-1 min-w-0">
                       <span className="block truncate">{c.name}</span>
                       <span className={cn(
                         "text-[10px]",
-                        isActive ? "text-indigo-400" : "text-slate-400"
+                        isActive ? "text-[#6b86b0]" : "text-slate-400"
                       )}>
                         {projCnt} proje
                       </span>
@@ -430,7 +430,7 @@ const ProjectFilterDialog = ({
                     {cnt > 0 && (
                       <span className={cn(
                         "text-[10px] font-bold tabular-nums px-1 py-0.5 rounded-full shrink-0 mt-0.5",
-                        isActive ? "bg-indigo-100 text-indigo-600" : "bg-slate-100 text-slate-400"
+                        isActive ? "bg-[rgba(62,93,143,0.14)] text-[#3e5d8f]" : "bg-slate-100 text-slate-400"
                       )}>
                         {cnt}
                       </span>
@@ -457,7 +457,7 @@ const ProjectFilterDialog = ({
                   placeholder="Proje ara... (ad, şirket)"
                   value={projectSearch}
                   onChange={(e) => setProjectSearch(e.target.value)}
-                  className="h-8 pl-9 pr-8 text-xs rounded-lg border-slate-200 focus-visible:ring-indigo-100"
+                  className="h-8 pl-9 pr-8 text-xs rounded-lg border-slate-200 focus-visible:ring-[rgba(62,93,143,0.14)]"
                   aria-label="Proje ara"
                 />
                 {projectSearch && (
@@ -472,7 +472,7 @@ const ProjectFilterDialog = ({
                 <button
                   type="button"
                   onClick={() => setSortOpen((v) => !v)}
-                  className="h-8 px-2.5 flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-600 hover:border-indigo-300 hover:text-indigo-600 transition-colors"
+                  className="h-8 px-2.5 flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-600 hover:border-[rgba(62,93,143,0.35)] hover:text-[#3e5d8f] transition-colors"
                   aria-label="Sıralama"
                 >
                   <ArrowUpDown className="w-3.5 h-3.5" />
@@ -488,10 +488,10 @@ const ProjectFilterDialog = ({
                         onClick={() => { setSort(opt); setSortOpen(false); }}
                         className={cn(
                           "w-full text-left px-3 py-2 transition-colors hover:bg-slate-50",
-                          sort === opt ? "text-indigo-600 font-semibold" : "text-slate-700"
+                          sort === opt ? "text-[#3e5d8f] font-semibold" : "text-slate-700"
                         )}
                       >
-                        {sort === opt && <Check className="w-3 h-3 inline mr-1.5 text-indigo-500" />}
+                        {sort === opt && <Check className="w-3 h-3 inline mr-1.5 text-[rgba(62,93,143,0.08)]0" />}
                         {SORT_LABELS[opt]}
                       </button>
                     ))}
@@ -519,21 +519,21 @@ const ProjectFilterDialog = ({
                       className={cn(
                         "w-full text-left px-4 py-3 rounded-xl border transition-all duration-150",
                         localFilter === "All"
-                          ? "bg-indigo-50 border-indigo-300 shadow-sm"
-                          : "bg-white border-slate-200 hover:border-indigo-200 hover:bg-indigo-50/40",
+                          ? "bg-[rgba(62,93,143,0.08)] border-[rgba(62,93,143,0.35)] shadow-sm"
+                          : "bg-white border-slate-200 hover:border-[rgba(62,93,143,0.22)] hover:bg-[rgba(62,93,143,0.04)]",
                       )}
                     >
                       <div className="flex items-center gap-2.5">
                         <div className={cn(
                           "w-7 h-7 rounded-lg flex items-center justify-center shrink-0",
-                          localFilter === "All" ? "bg-indigo-100" : "bg-slate-100"
+                          localFilter === "All" ? "bg-[rgba(62,93,143,0.14)]" : "bg-slate-100"
                         )}>
-                          <Folder className={cn("w-4 h-4", localFilter === "All" ? "text-indigo-500" : "text-slate-400")} aria-hidden />
+                          <Folder className={cn("w-4 h-4", localFilter === "All" ? "text-[rgba(62,93,143,0.08)]0" : "text-slate-400")} aria-hidden />
                         </div>
                         <div className="flex-1">
                           <span className={cn(
                             "text-sm font-semibold",
-                            localFilter === "All" ? "text-indigo-700" : "text-slate-700"
+                            localFilter === "All" ? "text-[#324d7a]" : "text-slate-700"
                           )}>
                             Tüm Projeler
                           </span>
@@ -543,11 +543,11 @@ const ProjectFilterDialog = ({
                         </div>
                         <span className={cn(
                           "text-xs font-bold tabular-nums px-2 py-0.5 rounded-full shrink-0",
-                          localFilter === "All" ? "bg-indigo-100 text-indigo-600" : "bg-slate-100 text-slate-500"
+                          localFilter === "All" ? "bg-[rgba(62,93,143,0.14)] text-[#3e5d8f]" : "bg-slate-100 text-slate-500"
                         )}>
                           {totalCards}
                         </span>
-                        {localFilter === "All" && <Check className="w-4 h-4 text-indigo-600 shrink-0" aria-hidden />}
+                        {localFilter === "All" && <Check className="w-4 h-4 text-[#3e5d8f] shrink-0" aria-hidden />}
                       </div>
                     </button>
                   )}
@@ -632,7 +632,7 @@ const ProjectFilterDialog = ({
                       <button
                         type="button"
                         onClick={() => setProjectSearch("")}
-                        className="mt-1 text-xs text-indigo-500 hover:text-indigo-700 flex items-center gap-1"
+                        className="mt-1 text-xs text-[rgba(62,93,143,0.08)]0 hover:text-[#324d7a] flex items-center gap-1"
                       >
                         <X className="w-3 h-3" /> Temizle
                       </button>
@@ -651,7 +651,7 @@ const ProjectFilterDialog = ({
                       <button
                         type="button"
                         onClick={() => setCompanyFilter("All")}
-                        className="text-xs text-indigo-500 hover:text-indigo-700 font-medium transition-colors"
+                        className="text-xs text-[rgba(62,93,143,0.08)]0 hover:text-[#324d7a] font-medium transition-colors"
                       >
                         Tüm şirketleri göster
                       </button>
@@ -668,7 +668,7 @@ const ProjectFilterDialog = ({
           <button
             type="button"
             onClick={handleClear}
-            className="flex items-center gap-1.5 text-xs text-slate-500 hover:text-indigo-600 transition-colors font-medium"
+            className="flex items-center gap-1.5 text-xs text-slate-500 hover:text-[#3e5d8f] transition-colors font-medium"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             Filtreyi Temizle
@@ -677,7 +677,7 @@ const ProjectFilterDialog = ({
           <div className="flex items-center gap-2">
             {localFilter !== "All" && (
               <span className="hidden sm:flex items-center gap-1.5 text-xs text-slate-500">
-                <Check className="w-3.5 h-3.5 text-indigo-400" />
+                <Check className="w-3.5 h-3.5 text-[#6b86b0]" />
                 {localFilter === "__no_project__"
                   ? "Genel seçildi"
                   : (() => {
@@ -699,7 +699,7 @@ const ProjectFilterDialog = ({
             <Button
               type="button"
               size="sm"
-              className="h-8 px-4 text-xs bg-indigo-600 hover:bg-indigo-700 text-white gap-1.5"
+              className="h-8 px-4 text-xs bg-[#3e5d8f] hover:bg-[#324d7a] text-white gap-1.5"
               onClick={handleApply}
             >
               <Check className="w-3.5 h-3.5" />

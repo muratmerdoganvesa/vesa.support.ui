@@ -68,13 +68,13 @@ const DEFAULT_PRIORITY = { badge: "bg-slate-50 text-slate-600 border-slate-200",
 // ─── Type config ──────────────────────────────────────────────────────────────
 
 const TYPE_CONFIG: Record<string, { label: string; color: string }> = {
-  Task:             { label: "Görev",   color: "text-indigo-500" },
-  "Proje Planlama": { label: "Proje",   color: "text-violet-500" },
-  Destek:           { label: "Destek",  color: "text-sky-500"    },
-  CR:               { label: "CR",      color: "text-indigo-500" },
-  Bug:              { label: "Bug",     color: "text-red-500"    },
-  Günlük:           { label: "Günlük",  color: "text-emerald-500"},
-  Ticket:           { label: "Ticket",  color: "text-sky-500"    },
+  Task:             { label: "Görev",   color: "text-[#3e5d8f]" },
+  "Proje Planlama": { label: "Proje",   color: "text-slate-600" },
+  Destek:           { label: "Destek",  color: "text-sky-600"   },
+  CR:               { label: "CR",      color: "text-[#5272a8]" },
+  Bug:              { label: "Bug",     color: "text-red-500"   },
+  Günlük:           { label: "Günlük",  color: "text-emerald-600"},
+  Ticket:           { label: "Ticket",  color: "text-sky-600"   },
 };
 
 // ─── Avatar initials ──────────────────────────────────────────────────────────
@@ -137,14 +137,14 @@ const KanbanCard: React.FC<KanbanCardProps> = ({ data }) => {
 
   return (
     <div className={cn(
-      "group p-3.5 bg-white border-l-[3px]",
+      "group border-l-[3px] bg-white p-3.5",
       isCardOverdue ? "border-l-red-500 bg-red-50/30" : (PRIORITY_BORDER[data.Priority ?? ""] ?? "border-l-slate-200"),
     )}>
 
       {/* ── Header row: summary + priority badge ── */}
-      <div className="flex items-start justify-between gap-2 mb-2">
+      <div className="mb-2 flex items-start justify-between gap-2">
         
-        <p className="text-[13px] font-semibold text-slate-800 leading-snug line-clamp-2 flex-1">
+        <p className="line-clamp-2 flex-1 text-[13px] font-semibold leading-snug tracking-tight text-slate-800">
           {data.Summary}
         </p>
         <span
