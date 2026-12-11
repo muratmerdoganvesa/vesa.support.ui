@@ -1,11 +1,14 @@
 import axios, { type AxiosError } from "axios";
 
 import { axiosInstance } from "utils/axiosInstance";
-import { PROJECT_IMPORT_TEMPLATE_FILE_NAME } from "./projectImportTemplate";
+
+export const PROJECT_LIST_EXCEL_FILE_NAME = "Müşteri Proje ve Alt Proje Listesi.xlsx";
 
 type ImportResponse = {
   data?: {
+    updatedCompanyCount?: number;
     createdProjectCount?: number;
+    updatedProjectCount?: number;
     createdSubProjectCount?: number;
   };
   errors?: string[];
@@ -13,7 +16,7 @@ type ImportResponse = {
 };
 
 export const isProjectImportTemplateFile = (fileName: string) =>
-  fileName.trim().toLowerCase() === PROJECT_IMPORT_TEMPLATE_FILE_NAME.toLowerCase();
+  fileName.trim().toLowerCase() === PROJECT_LIST_EXCEL_FILE_NAME.toLowerCase();
 
 export const readProjectImportError = (error: unknown) => {
   if (!axios.isAxiosError(error)) {
@@ -38,7 +41,9 @@ export const uploadProjectImportTemplate = async (file: File) => {
   );
 
   return {
+    updatedCompanyCount: response.data?.data?.updatedCompanyCount ?? 0,
     createdProjectCount: response.data?.data?.createdProjectCount ?? 0,
+    updatedProjectCount: response.data?.data?.updatedProjectCount ?? 0,
     createdSubProjectCount: response.data?.data?.createdSubProjectCount ?? 0,
   };
 };

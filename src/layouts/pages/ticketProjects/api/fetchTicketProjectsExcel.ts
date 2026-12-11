@@ -1,9 +1,13 @@
 import { axiosInstance } from "utils/axiosInstance";
+import { PROJECT_LIST_EXCEL_FILE_NAME } from "layouts/pages/ticketProjects/excel/uploadProjectImportTemplate";
 
 type ExcelExportResponse = {
   fileContents: string;
   contentType: string;
+  fileName?: string;
 };
+
+const DEFAULT_EXCEL_FILE_NAME = PROJECT_LIST_EXCEL_FILE_NAME;
 
 export const fetchTicketProjectsExcel = async (
   workCompanyId?: string,
@@ -30,7 +34,7 @@ export const downloadTicketProjectsExcel = async (workCompanyId?: string): Promi
 
   const byteArray = new Uint8Array(byteNumbers);
   const blob = new Blob([byteArray], { type: data.contentType });
-  const fileName = `Proje-Listesi-${new Date().toLocaleDateString("tr-TR")}.xlsx`;
+  const fileName = data.fileName?.trim() || DEFAULT_EXCEL_FILE_NAME;
   const blobUrl = window.URL.createObjectURL(blob);
   const link = document.createElement("a");
 

@@ -383,6 +383,10 @@ function CreateTicketProject() {
             effortDuration: item.effortDuration,
             projectSubSupportType: resolveSubProjectSupportType(item.projectSubSupportType),
             hasVesaconsUsers: Boolean(item.hasVesaconsUsers),
+            beginDate: item.beginDate ?? null,
+            endDate: item.endDate ?? null,
+            isActive: item.isActive !== false,
+            isCompleted: Boolean(item.isCompleted),
           });
         }
       }
@@ -451,7 +455,7 @@ function CreateTicketProject() {
       dispatchBusy({ isBusy: true });
       await downloadProjectImportTemplate();
     } catch {
-      dispatchAlert({ message: "Örnek Excel oluşturulurken hata oluştu.", type: "Error" });
+      dispatchAlert({ message: "Excel indirilirken hata oluştu.", type: "Error" });
     } finally {
       dispatchBusy({ isBusy: false });
     }
@@ -468,7 +472,7 @@ function CreateTicketProject() {
 
     if (!isProjectImportTemplateFile(file.name)) {
       dispatchAlert({
-        message: "Yalnızca indirilen Proje-Olusturma-Ornek.xlsx dosyası yüklenebilir.",
+        message: "Yalnızca indirilen Müşteri Proje ve Alt Proje Listesi.xlsx dosyası yüklenebilir.",
         type: "Error",
       });
       return;
@@ -477,10 +481,15 @@ function CreateTicketProject() {
     try {
       dispatchBusy({ isBusy: true });
       const result = await uploadProjectImportTemplate(file);
-      const projectCount = result.createdProjectCount;
-      const subProjectCount = result.createdSubProjectCount;
+      const parts = [
+        result.updatedCompanyCount > 0 ? `${result.updatedCompanyCount} şirket güncellendi` : null,
+        result.createdProjectCount > 0 ? `${result.createdProjectCount} proje eklendi` : null,
+        result.updatedProjectCount > 0 ? `${result.updatedProjectCount} proje güncellendi` : null,
+        result.createdSubProjectCount > 0 ? `${result.createdSubProjectCount} alt proje eklendi` : null,
+      ].filter(Boolean);
+
       dispatchAlert({
-        message: `${projectCount} proje ve ${subProjectCount} alt proje Excel'den eklendi.`,
+        message: parts.length > 0 ? parts.join(", ") + "." : "Excel işlendi; değişiklik yok.",
         type: "Success",
       });
       navigate("/ticketProjects");
@@ -549,10 +558,10 @@ function CreateTicketProject() {
                   type="button"
                   variant="outline"
                   onClick={handleDownloadProjectExcelTemplate}
-                  aria-label="Örnek Excel indir"
+                  aria-label="Müşteri, proje ve alt proje Excel indir"
                 >
                   <FileSpreadsheet className="size-4" />
-                  Excel Doldur
+                  Excel İndir
                 </Button>
               </div>
             )}

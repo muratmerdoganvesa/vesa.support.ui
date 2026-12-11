@@ -53,6 +53,12 @@ type TicketSubProjectsSectionProps = {
   onEffortSummaryChange?: (summary: EffortSummary) => void;
 };
 
+const toNullableDate = (value?: string | null): string | null => {
+  if (!value) return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+};
+
 const toDraftPayload = (item: TicketSubProjectDto): TicketSubProjectDraftPayload => ({
   name: item.name,
   userIds: item.userIds,
@@ -60,7 +66,21 @@ const toDraftPayload = (item: TicketSubProjectDto): TicketSubProjectDraftPayload
   effortDuration: item.effortDuration,
   projectSubSupportType: item.projectSubSupportType,
   hasVesaconsUsers: Boolean(item.hasVesaconsUsers),
+  beginDate: toNullableDate(item.beginDate),
+  endDate: toNullableDate(item.endDate),
+  isActive: item.isActive !== false,
+  isCompleted: Boolean(item.isCompleted),
 });
+
+const formatDateLabel = (value?: string | null): string => {
+  const dateValue = toNullableDate(value);
+  if (!dateValue) return "-";
+  const parsed = new Date(dateValue);
+  if (Number.isNaN(parsed.getTime())) {
+    return dateValue.length >= 10 ? dateValue.slice(0, 10) : dateValue;
+  }
+  return parsed.toLocaleDateString("tr-TR");
+};
 
 const TicketSubProjectsSection = ({
   ticketProjectId,
@@ -117,6 +137,10 @@ const TicketSubProjectsSection = ({
     effortDuration: values.effortDuration,
     projectSubSupportType: resolveSubProjectSupportType(values.projectSubSupportType),
     hasVesaconsUsers: Boolean(values.hasVesaconsUsers),
+    beginDate: toNullableDate(values.beginDate),
+    endDate: toNullableDate(values.endDate),
+    isActive: values.isActive !== false,
+    isCompleted: Boolean(values.isCompleted),
   });
 
   const handleOpenCreate = () => {
@@ -154,6 +178,10 @@ const TicketSubProjectsSection = ({
       effortDuration: values.effortDuration,
       projectSubSupportType: resolveSubProjectSupportType(values.projectSubSupportType),
       hasVesaconsUsers: Boolean(values.hasVesaconsUsers),
+      beginDate: toNullableDate(values.beginDate),
+      endDate: toNullableDate(values.endDate),
+      isActive: values.isActive !== false,
+      isCompleted: Boolean(values.isCompleted),
     };
 
     try {
@@ -250,6 +278,9 @@ const TicketSubProjectsSection = ({
             <TableRow>
               <TableHead>Ad</TableHead>
               <TableHead>Tip</TableHead>
+              <TableHead>Başlangıç</TableHead>
+              <TableHead>Bitiş</TableHead>
+              <TableHead>Durum</TableHead>
               <TableHead>Çalışanlar</TableHead>
               <TableHead>Modüller</TableHead>
               <TableHead>Vesacons görsün</TableHead>
@@ -260,7 +291,7 @@ const TicketSubProjectsSection = ({
           <TableBody>
             {visibleItems.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={7} className="h-16 text-center text-muted-foreground">
+                <TableCell colSpan={10} className="h-16 text-center text-muted-foreground">
                   Henüz alt proje yok.
                 </TableCell>
               </TableRow>
@@ -287,6 +318,22 @@ const TicketSubProjectsSection = ({
                       >
                         {getSubProjectSupportTypeLabel(item.projectSubSupportType)}
                       </Badge>
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-muted-foreground">
+                      {formatDateLabel(item.beginDate)}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-muted-foreground">
+                      {formatDateLabel(item.endDate)}
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex flex-wrap gap-1">
+                        <Badge variant={item.isActive !== false ? "default" : "secondary"}>
+                          {item.isActive !== false ? "Aktif" : "Pasif"}
+                        </Badge>
+                        {item.isCompleted && (
+                          <Badge variant="outline">Tamamlandı</Badge>
+                        )}
+                      </div>
                     </TableCell>
                     <TableCell className="max-w-48 whitespace-normal text-muted-foreground">
                       {employeeNames || "-"}
@@ -330,7 +377,7 @@ const TicketSubProjectsSection = ({
           {visibleItems.length > 0 && (
             <TableFooter>
               <TableRow>
-                <TableCell colSpan={5} className="font-medium">
+                <TableCell colSpan={8} className="font-medium">
                   Toplam
                 </TableCell>
                 <TableCell className="text-right tabular-nums font-medium">
