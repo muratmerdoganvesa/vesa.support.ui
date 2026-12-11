@@ -495,6 +495,8 @@ function KanbanPage() {
   const [currentDepartmentFilter, setCurrentDepartmentFilter] = useState<string>("All");
   const [searchTerm, setSearchTerm] = useState<string>("");
   const [selectedRadio, setSelectedRadio] = useState<number>(2);
+  /** Ekibim derinliği: 1 = direkt yönetilen kök (default), 2 = + bir seviye alt */
+  const [ekibimTeamDepth, setEkibimTeamDepth] = useState<1 | 2>(1);
   const [hasPerm, setHasPerm] = useState(false);
   const [isManager, setIsManager] = useState(false);
   const [permissionsReady, setPermissionsReady] = useState(false);
@@ -503,6 +505,7 @@ function KanbanPage() {
   const [viewMode, setViewMode] = useState<"kanban" | "list" | "people">("kanban");
   const assigneeDataRef = useRef<UserAppDtoWithoutPhoto[]>([]);
   const ekibimTeamUsersRef = useRef<UserAppDtoWithoutPhoto[]>([]);
+  const ekibimTeamDepthRef = useRef<1 | 2>(1);
   const isAdminUserRef = useRef(false);
   const [viewContext] = useState<ViewContext>("all-projects");
   const [currentProjectFilter, setCurrentProjectFilter] = useState<string>("All");
@@ -562,6 +565,10 @@ function KanbanPage() {
   useEffect(() => {
     ekibimTeamUsersRef.current = ekibimTeamUsers;
   }, [ekibimTeamUsers]);
+
+  useEffect(() => {
+    ekibimTeamDepthRef.current = ekibimTeamDepth;
+  }, [ekibimTeamDepth]);
 
   useEffect(() => {
     isAdminUserRef.current = isAdminUser;
@@ -820,19 +827,16 @@ function KanbanPage() {
 
   /**
    * Ekibim kullanıcı listesi — admin/genel müdür olsa bile teamScope=true.
-   * Admin all-users listesi burada kullanılmaz (Ekibim ≠ Herkes).
+   * teamDepth 1|2 ile sınırlı; calendar merge yok (şişirmeyi önler).
    */
-  const loadEkibimTeamUsers = async (): Promise<UserAppDtoWithoutPhoto[]> => {
+  const loadEkibimTeamUsers = async (
+    depth: 1 | 2 = ekibimTeamDepthRef.current
+  ): Promise<UserAppDtoWithoutPhoto[]> => {
     const kanbanApi = new KanbanApi(getConfiguration());
-    const [teamScopeRes, departmentUsers] = await Promise.all([
-      kanbanApi.apiKanbanGetUsersByAdminAndManagerGet({
-        params: { teamScope: true },
-      }),
-      loadDepartmentCalendarUsers(),
-    ]);
-
-    const teamScopeUsers = teamScopeRes.data ?? [];
-    return mergeUsersById(teamScopeUsers, departmentUsers);
+    const teamScopeRes = await kanbanApi.apiKanbanGetUsersByAdminAndManagerGet({
+      params: { teamScope: true, teamDepth: depth },
+    });
+    return teamScopeRes.data ?? [];
   };
 
   /** Atama havuzu — admin için tüm kullanıcılar (görev oluşturma / Herkes filtresi) */
@@ -845,10 +849,10 @@ function KanbanPage() {
     return mergeUsersById(poolRes.data ?? [], departmentUsers);
   };
 
-  const fetchUsers = async (withBusy = true) => {
+  const fetchUsers = async (withBusy = true, depth: 1 | 2 = ekibimTeamDepthRef.current) => {
     try {
       if (withBusy) dispatchBusy({ isBusy: true });
-      const [pool, team] = await Promise.all([loadAssigneePool(), loadEkibimTeamUsers()]);
+      const [pool, team] = await Promise.all([loadAssigneePool(), loadEkibimTeamUsers(depth)]);
       assigneeDataRef.current = pool;
       ekibimTeamUsersRef.current = team;
       setAssigneeData(pool);
@@ -865,13 +869,16 @@ function KanbanPage() {
   const loadKanbanItemsForRadio = async (
     radio: number,
     projectId: string | undefined,
-    _teamUsers: UserAppDtoWithoutPhoto[]
+    _teamUsers: UserAppDtoWithoutPhoto[],
+    depth: 1 | 2 = ekibimTeamDepthRef.current
   ): Promise<KanbanTasksListDtoFixed[]> => {
     const api = new KanbanApi(getConfiguration());
 
-    // Ekibim: backend team scope (admin+GM dahil). Herkes listesiyle süzme — Ekibim=Herkes bug'ı.
+    // Ekibim: depth-limited backend team scope (default 1).
     if (radio === 2) {
-      const teamRes = await api.apiKanbanGet(2, projectId);
+      const teamRes = await api.apiKanbanGet(2, projectId, {
+        params: { teamDepth: depth },
+      });
       return (teamRes.data ?? []).map((item) => mapKanbanItem(item));
     }
 
@@ -1280,7 +1287,7 @@ function KanbanPage() {
       cancelled = true;
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [permissionsReady, selectedRadio, radioItems]);
+  }, [permissionsReady, selectedRadio, radioItems, ekibimTeamDepth]);
 
   useEffect(() => {
     if (!permissionsReady || !boardReady) return;
@@ -1289,7 +1296,7 @@ function KanbanPage() {
       const teamUsers =
         ekibimTeamUsersRef.current.length > 0
           ? ekibimTeamUsersRef.current
-          : await loadEkibimTeamUsers();
+          : await loadEkibimTeamUsers(ekibimTeamDepthRef.current);
       if (cancelled) return;
       await fetchTeamScopeStats(
         radioItems.map((r) => r.value),
@@ -1302,7 +1309,7 @@ function KanbanPage() {
       cancelled = true;
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [permissionsReady, boardReady, isAdminUser, isManager, hasPerm]);
+  }, [permissionsReady, boardReady, isAdminUser, isManager, hasPerm, ekibimTeamDepth]);
 
   useEffect(() => {
     setAssigneesExpanded(false);
@@ -1522,6 +1529,39 @@ function KanbanPage() {
                           );
                         })}
                       </div>
+
+                      {selectedRadio === 2 && (isManager || isAdminUser || hasPerm) && (
+                        <div
+                          className="mt-1.5 flex items-center gap-1 rounded-xl bg-slate-100/80 p-1"
+                          role="group"
+                          aria-label="Ekibim seviye derinliği"
+                        >
+                          {([1, 2] as const).map((depth) => {
+                            const isActive = ekibimTeamDepth === depth;
+                            return (
+                              <button
+                                key={depth}
+                                type="button"
+                                onClick={() => setEkibimTeamDepth(depth)}
+                                className={cn(
+                                  "flex-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold transition-colors",
+                                  isActive
+                                    ? "bg-white text-[#3e5d8f] shadow-sm"
+                                    : "text-slate-500 hover:text-slate-700"
+                                )}
+                                aria-pressed={isActive}
+                                title={
+                                  depth === 1
+                                    ? "Direkt yönettiğiniz departman"
+                                    : "Direkt + bir seviye alt departmanlar"
+                                }
+                              >
+                                {depth}. Seviye
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
                   </div>
 
                   {/* TÜR */}
