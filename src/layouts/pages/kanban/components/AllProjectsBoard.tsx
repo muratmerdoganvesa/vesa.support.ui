@@ -32,11 +32,11 @@ interface AllProjectsBoardProps {
 // ─── Column accent colours ─────────────────────────────────────────────────────
 
 const COLUMN_COLORS: Record<string, { topBorder: string; badge: string; dot: string }> = {
-  Backlog:     { topBorder: "border-t-slate-400",   badge: "bg-slate-100 text-slate-600",    dot: "bg-slate-400"    },
-  Realization: { topBorder: "border-t-blue-500",    badge: "bg-blue-50 text-blue-700",       dot: "bg-blue-500"     },
-  UAT:         { topBorder: "border-t-violet-500",  badge: "bg-violet-50 text-violet-700",   dot: "bg-violet-500"   },
-  Preparation: { topBorder: "border-t-amber-500",   badge: "bg-amber-50 text-amber-700",     dot: "bg-amber-500"    },
-  Done:        { topBorder: "border-t-emerald-500", badge: "bg-emerald-50 text-emerald-700", dot: "bg-emerald-500"  },
+  Backlog:     { topBorder: "border-t-sky-500",     badge: "bg-sky-50 text-sky-700",         dot: "bg-sky-500"     },
+  Realization: { topBorder: "border-t-indigo-500",  badge: "bg-indigo-50 text-indigo-700",   dot: "bg-indigo-500"  },
+  UAT:         { topBorder: "border-t-violet-500",  badge: "bg-violet-50 text-violet-700",   dot: "bg-violet-500"  },
+  Preparation: { topBorder: "border-t-amber-500",   badge: "bg-amber-50 text-amber-700",     dot: "bg-amber-500"   },
+  Done:        { topBorder: "border-t-emerald-500", badge: "bg-emerald-50 text-emerald-700", dot: "bg-emerald-500" },
 };
 
 const DEFAULT_COLOR = { topBorder: "border-t-slate-300", badge: "bg-slate-100 text-slate-600", dot: "bg-slate-400" };
@@ -59,28 +59,25 @@ const DroppableCol = ({ colKey, title, cards, projects, onCardClick }: Droppable
   return (
     <div
       className={cn(
-        "flex flex-col min-w-[210px] w-full border border-t-[3px] overflow-hidden transition-all duration-150",
-        color.topBorder,
-        isOver
-          ? "bg-[rgba(62,93,143,0.05)] border-[rgba(62,93,143,0.28)] shadow-[0_8px_24px_rgba(62,93,143,0.12)]"
-          : "bg-white/40 backdrop-blur-sm shadow-sm border-slate-200/80"
+        "flex w-full min-w-[210px] flex-col overflow-hidden rounded-2xl transition-colors duration-150",
+        isOver ? "bg-[#e4e9f2] ring-2 ring-[#5b6fd6]/25" : "bg-[#eef1f5]/90"
       )}
     >
       {/* Column header */}
-      <div className="flex items-center gap-2 px-3 py-3 bg-white/60 border-b border-slate-200/70">
-        <span className={cn("w-2 h-2 rounded-full shrink-0", color.dot)} />
-        <h3 className="text-sm font-semibold text-slate-700 truncate flex-1">{title}</h3>
-        <span className={cn("inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-bold", color.badge)}>
-          {cards.length}
-        </span>
+      <div className="flex items-center gap-2 px-3.5 pb-2 pt-3.5">
+        <span className={cn("h-2 w-2 shrink-0 rounded-full", color.dot)} />
+        <h3 className="flex-1 truncate text-[13px] font-semibold tracking-tight text-slate-800">
+          {title}
+          <span className="ml-1.5 font-semibold text-slate-500">({cards.length})</span>
+        </h3>
       </div>
 
       {/* Drop zone */}
       <div
         ref={setNodeRef}
         className={cn(
-          "flex-1 flex flex-col gap-1 p-2 min-h-[80px] transition-colors duration-100",
-          isOver ? "bg-[rgba(62,93,143,0.04)]" : "bg-gray-50"
+          "flex min-h-[80px] flex-1 flex-col gap-2.5 px-2.5 pb-2.5 transition-colors duration-100",
+          isOver && "bg-[#e4e9f2]/50"
         )}
       >
         <SortableContext items={cardIds} strategy={verticalListSortingStrategy}>
