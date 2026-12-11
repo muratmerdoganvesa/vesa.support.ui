@@ -104,9 +104,12 @@ const KanbanBoardShell = ({
   onMobileFiltersOpenChange,
 }: KanbanBoardShellProps) => {
   const peopleCountFor = (value: number) => {
-    const scope = teamScopeStats[value];
-    if (value === 2 && !scope) return ekibimTeamUsers.filter((u) => u.id).length;
-    return scope?.people;
+    // Ekibim: roster size (depth-aware), not only assignees who currently have tasks.
+    if (value === 2) {
+      const roster = ekibimTeamUsers.filter((u) => u.id).length;
+      if (roster > 0) return roster;
+    }
+    return teamScopeStats[value]?.people;
   };
 
   const filterControls = (
