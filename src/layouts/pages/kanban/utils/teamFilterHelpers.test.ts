@@ -1,0 +1,84 @@
+import { describe, expect, it } from "vitest";
+import {
+  buildDepartmentItems,
+  buildDepartmentUserMap,
+  buildUniqueAssignees,
+  mergeUsersById,
+  resolveEffectiveDepartmentFilter,
+  resolveSelectedTeamRadio,
+} from "./teamFilterHelpers";
+
+describe("resolveEffectiveDepartmentFilter", () => {
+  it("defaults to All even when only one department has tasks", () => {
+    expect(resolveEffectiveDepartmentFilter(["SAP MM"], "All")).toBe("All");
+  });
+
+  it("keeps an explicitly selected department", () => {
+    expect(resolveEffectiveDepartmentFilter(["SAP MM", "SAP FI"], "SAP FI")).toBe("SAP FI");
+  });
+
+  it("falls back to All when the selected department is no longer available", () => {
+    expect(resolveEffectiveDepartmentFilter(["SAP MM"], "SAP FI")).toBe("All");
+  });
+});
+
+describe("buildUniqueAssignees", () => {
+  const users = [
+    { id: "1", firstName: "Ali", lastName: "Yılmaz", departmentText: "SAP MM" },
+    { id: "2", firstName: "Ayşe", lastName: "Demir", departmentText: "SAP FI" },
+    { id: "3", firstName: "Can", lastName: "Kaya", departmentText: "SAP MM" },
+  ];
+
+  it("returns the full team when department filter is All", () => {
+    expect(buildUniqueAssignees(users, [], "All").map((u) => u.id)).toEqual(["1", "2", "3"]);
+  });
+
+  it("filters by department only when explicitly selected", () => {
+    expect(buildUniqueAssignees(users, [], "SAP MM").map((u) => u.id)).toEqual(["1", "3"]);
+  });
+
+  it("includes task assignees missing from the users payload when filter is All", () => {
+    const result = buildUniqueAssignees(
+      users,
+      [{ AssigneeId: "9", Assignee: "Zeynep Korkmaz" }],
+      "All"
+    );
+    expect(result.map((u) => u.id)).toContain("9");
+  });
+});
+
+describe("buildDepartmentItems", () => {
+  it("only lists departments that currently have task assignees", () => {
+    const map = buildDepartmentUserMap([
+      { id: "1", departmentText: "SAP MM" },
+      { id: "2", departmentText: "SAP FI" },
+    ]);
+    expect(
+      buildDepartmentItems(map, [{ AssigneeId: "1", Assignee: "Ali" }])
+    ).toEqual(["SAP MM"]);
+  });
+});
+
+describe("resolveSelectedTeamRadio", () => {
+  it("keeps Ekibim while permissions are still loading", () => {
+    expect(resolveSelectedTeamRadio(2, [1], false)).toBe(2);
+  });
+
+  it("falls back to Kendim only after permissions are ready", () => {
+    expect(resolveSelectedTeamRadio(2, [1], true)).toBe(1);
+  });
+
+  it("keeps Ekibim when it remains available", () => {
+    expect(resolveSelectedTeamRadio(2, [1, 2], true)).toBe(2);
+  });
+});
+
+describe("mergeUsersById", () => {
+  it("merges department users into the manager/admin list without duplicates", () => {
+    const merged = mergeUsersById(
+      [{ id: "1", firstName: "Ali" }],
+      [{ id: "1", firstName: "Ali" }, { id: "2", firstName: "Ayşe" }]
+    );
+    expect(merged.map((u) => u.id)).toEqual(["1", "2"]);
+  });
+});

@@ -30,6 +30,14 @@ import { useBusy } from "../hooks/useBusy";
 import { formatDate, isGuid } from "./utils/kanbanHelpers";
 import { getBoardBasePath, getCardDeepLinkPath } from "./utils/deepLinkHelpers";
 import {
+  buildDepartmentItems,
+  buildDepartmentUserMap,
+  buildUniqueAssignees,
+  mergeUsersById,
+  resolveEffectiveDepartmentFilter,
+  resolveSelectedTeamRadio,
+} from "./utils/teamFilterHelpers";
+import {
   Plus,
   Search,
   X,
@@ -464,6 +472,8 @@ function KanbanPage() {
   const [selectedRadio, setSelectedRadio] = useState<number>(2);
   const [hasPerm, setHasPerm] = useState(false);
   const [isManager, setIsManager] = useState(false);
+  const [permissionsReady, setPermissionsReady] = useState(false);
+  const [assigneesExpanded, setAssigneesExpanded] = useState(false);
   const [viewMode, setViewMode] = useState<"kanban" | "list" | "people">("kanban");
   const [viewContext] = useState<ViewContext>("all-projects");
   const [currentProjectFilter, setCurrentProjectFilter] = useState<string>("All");
@@ -544,44 +554,51 @@ function KanbanPage() {
   // ── Permissions + current user identity ──────────────────────────────────
 
   useEffect(() => {
-    const fetchHasPerm = async () => {
+    const loadPermissions = async () => {
       try {
-        const api = new UserCalendarApi(getConfiguration());
-        const res = await api.apiUserCalendarCheckOtherDeptpermGet();
-        setHasPerm(res.data.perm);
-      } catch {}
-    };
-    const fetchIsManager = async () => {
-      try {
-        const api = new UserCalendarApi(getConfiguration());
-        const res = await api.apiUserCalendarCheckUserIsManagerGet();
-        setIsManager(res.data.perm);
-      } catch {}
-    };
-    const fetchCurrentUser = async () => {
-      try {
-        const api = new UserApi(getConfiguration());
-        const detailRes = await api.apiUserGetLoginUserDetailGet();
-        const d = detailRes.data;
-        setCurrentUserId(d.id ?? "");
-        setIsAdminUser(Boolean(d.isSystemAdmin) || Boolean(d.isKanbanAdmin));
-      } catch {
-        try {
-          const api = new UserApi(getConfiguration());
-          const [userRes, adminRes] = await Promise.all([
-            api.apiUserGetLoginUserGet(),
-            api.apiUserCheckIsAdminGet(),
-          ]);
-          setCurrentUserId(userRes.data.id);
-          setIsAdminUser(Boolean(adminRes.data));
-        } catch {
-          /* ignore */
+        const calendarApi = new UserCalendarApi(getConfiguration());
+        const userApi = new UserApi(getConfiguration());
+        const [permRes, managerRes, detailRes] = await Promise.allSettled([
+          calendarApi.apiUserCalendarCheckOtherDeptpermGet(),
+          calendarApi.apiUserCalendarCheckUserIsManagerGet(),
+          userApi.apiUserGetLoginUserDetailGet(),
+        ]);
+
+        let detailHasPerm: boolean | null = null;
+        let detailIsTeamLeader = false;
+
+        if (detailRes.status === "fulfilled") {
+          const d = detailRes.value.data;
+          setCurrentUserId(d.id ?? "");
+          setIsAdminUser(Boolean(d.isSystemAdmin) || Boolean(d.isKanbanAdmin));
+          detailHasPerm = Boolean(d.hasOtherDeptCalendarPerm);
+          detailIsTeamLeader = Boolean(d.isTeamLeader);
+        } else {
+          try {
+            const [userRes, adminRes] = await Promise.all([
+              userApi.apiUserGetLoginUserGet(),
+              userApi.apiUserCheckIsAdminGet(),
+            ]);
+            setCurrentUserId(userRes.data.id);
+            setIsAdminUser(Boolean(adminRes.data));
+          } catch {
+            /* ignore */
+          }
         }
+
+        const calendarHasPerm =
+          permRes.status === "fulfilled" ? Boolean(permRes.value.data.perm) : false;
+        const calendarIsManager =
+          managerRes.status === "fulfilled" ? Boolean(managerRes.value.data.perm) : false;
+
+        // Prefer login-user settings; fall back to calendar permission checks.
+        setHasPerm(detailHasPerm ?? calendarHasPerm);
+        setIsManager(calendarIsManager || detailIsTeamLeader);
+      } finally {
+        setPermissionsReady(true);
       }
     };
-    fetchHasPerm();
-    fetchIsManager();
-    fetchCurrentUser();
+    void loadPermissions();
   }, []);
 
   // ── Derived stats ─────────────────────────────────────────────────────────
@@ -623,39 +640,23 @@ function KanbanPage() {
     return Array.from(types);
   }, [sidebarBaseData]);
 
-  const departmentUserMap = useMemo(() => {
-    const map = new Map<string, string[]>();
-    for (const user of assigneeData) {
-      const dept = user.departmentText?.trim();
-      if (!dept) continue;
-      const existing = map.get(dept) ?? [];
-      if (user.id) existing.push(user.id);
-      map.set(dept, existing);
-    }
-    return map;
-  }, [assigneeData]);
+  const departmentUserMap = useMemo(
+    () => buildDepartmentUserMap(assigneeData),
+    [assigneeData]
+  );
 
   const departmentItems = useMemo(
-    () =>
-      Array.from(departmentUserMap.keys())
-        .filter((dept) => {
-          const userIds = departmentUserMap.get(dept) ?? [];
-          return sidebarBaseData.some((d) => userIds.includes(d.AssigneeId));
-        })
-        .sort((a, b) => a.localeCompare(b, "tr")),
+    () => buildDepartmentItems(departmentUserMap, sidebarBaseData),
     [departmentUserMap, sidebarBaseData]
   );
 
-  const showDepartmentAll = departmentItems.length > 1;
+  // Always offer "Tümü" so a single department is never forced on the team view.
+  const showDepartmentAll = departmentItems.length > 0;
 
-  const effectiveDepartmentFilter = useMemo(() => {
-    if (departmentItems.length === 0) return "All";
-    if (departmentItems.length === 1) return departmentItems[0];
-    if (currentDepartmentFilter !== "All" && departmentItems.includes(currentDepartmentFilter)) {
-      return currentDepartmentFilter;
-    }
-    return "All";
-  }, [departmentItems, currentDepartmentFilter]);
+  const effectiveDepartmentFilter = useMemo(
+    () => resolveEffectiveDepartmentFilter(departmentItems, currentDepartmentFilter),
+    [departmentItems, currentDepartmentFilter]
+  );
 
   const departmentFilteredBaseData = useMemo(() => {
     if (effectiveDepartmentFilter === "All") return sidebarBaseData;
@@ -668,9 +669,45 @@ function KanbanPage() {
   const fetchUsers = async (withBusy = true) => {
     try {
       if (withBusy) dispatchBusy({ isBusy: true });
-      const api = new KanbanApi(getConfiguration());
-      const res = await api.apiKanbanGetUsersByAdminAndManagerGet();
-      setAssigneeData(res.data);
+      const conf = getConfiguration();
+      const kanbanApi = new KanbanApi(conf);
+      const userApi = new UserApi(conf);
+      const calendarApi = new UserCalendarApi(conf);
+
+      const [managerUsersRes, departmentRes] = await Promise.allSettled([
+        kanbanApi.apiKanbanGetUsersByAdminAndManagerGet(),
+        userApi.apiUserUserDepartmentGet(),
+      ]);
+
+      const managerUsers =
+        managerUsersRes.status === "fulfilled" ? managerUsersRes.value.data ?? [] : [];
+
+      let departmentUsers: UserAppDtoWithoutPhoto[] = [];
+      const userDepartment =
+        departmentRes.status === "fulfilled" ? departmentRes.value.data : undefined;
+      const departmentId = userDepartment?.id;
+      const departmentText = userDepartment?.departmentText ?? undefined;
+
+      // Pull the user's department setting + team (same source as calendar) so Ekibim is complete.
+      if (departmentId) {
+        try {
+          const teamRes = await calendarApi.apiUserCalendarGetUsersByDepartmentAndLevelGet(
+            departmentId
+          );
+          departmentUsers = (teamRes.data ?? []).map((user) => ({
+            id: user.id ?? undefined,
+            firstName: user.firstName ?? undefined,
+            lastName: user.lastName ?? undefined,
+            departmentText,
+            userName: user.userName ?? undefined,
+            email: user.email ?? undefined,
+          }));
+        } catch (error) {
+          console.error("Error loading department team users for kanban:", error);
+        }
+      }
+
+      setAssigneeData(mergeUsersById(managerUsers, departmentUsers));
       if (withBusy) dispatchBusy({ isBusy: false });
     } catch (error) {
       console.log(error);
@@ -931,8 +968,15 @@ function KanbanPage() {
         setCurrentAssigneeFilter("All");
       }
     }
-    const effectiveDept = departmentItems.length === 1 ? departmentItems[0] : department;
-    applyFilters(currentFilter, searchTerm, currentPriorityFilter, assigneeId, currentProjectFilter, currentDueDateFilter, effectiveDept);
+    applyFilters(
+      currentFilter,
+      searchTerm,
+      currentPriorityFilter,
+      assigneeId,
+      currentProjectFilter,
+      currentDueDateFilter,
+      department
+    );
   };
 
   const handleProjectFilter = (projectId: string) => {
@@ -998,16 +1042,48 @@ function KanbanPage() {
 
   // ── Effects ───────────────────────────────────────────────────────────────
 
+  // ── Sidebar filter items ──────────────────────────────────────────────────
+
+  const radioItems = useMemo(
+    () => [
+      { value: 1, label: "Kendim" },
+      ...(isAdminUser || isManager || hasPerm ? [{ value: 2, label: "Ekibim" }] : []),
+      ...(isAdminUser ? [{ value: 3, label: "Herkes" }] : []),
+    ],
+    [isAdminUser, isManager, hasPerm]
+  );
+
   useEffect(() => {
+    if (!permissionsReady) return;
+
+    const nextRadio = resolveSelectedTeamRadio(
+      selectedRadio,
+      radioItems.map((r) => r.value),
+      true
+    );
+    if (nextRadio !== selectedRadio) {
+      setSelectedRadio(nextRadio);
+      return;
+    }
+
+    let cancelled = false;
     const fetchData = async () => {
       dispatchBusy({ isBusy: true });
       await Promise.all([fetchUsers(false), fetchedKanbanData(false, null)]);
+      if (cancelled) return;
       dispatchBusy({ isBusy: false });
       setBoardReady(true);
     };
-    fetchData();
+    void fetchData();
+    return () => {
+      cancelled = true;
+    };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [permissionsReady, selectedRadio, radioItems]);
+
+  useEffect(() => {
+    setAssigneesExpanded(false);
+  }, [selectedRadio, effectiveDepartmentFilter]);
 
   // ── Open task dialog from /board/.../card/:cardId (or ?cardId=) deep-links ─
 
@@ -1062,49 +1138,12 @@ function KanbanPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentFilter, searchTerm, currentPriorityFilter, currentAssigneeFilter, currentProjectFilter, currentDueDateFilter, allData, selectedRadio, effectiveDepartmentFilter]);
 
-  useEffect(() => {
-    const fetchData = async () => {
-      dispatchBusy({ isBusy: true });
-      await fetchedKanbanData(false, null);
-      dispatchBusy({ isBusy: false });
-    };
-    fetchData();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedRadio]);
-
-  // ── Sidebar filter items ──────────────────────────────────────────────────
-
-  const radioItems = useMemo(
-    () => [
-      { value: 1, label: "Kendim" },
-      ...(isAdminUser || isManager || hasPerm ? [{ value: 2, label: "Ekibim" }] : []),
-      ...(isAdminUser ? [{ value: 3, label: "Herkes" }] : []),
-    ],
-    [isAdminUser, isManager, hasPerm]
-  );
-
-  useEffect(() => {
-    const valid = new Set(radioItems.map((r) => r.value));
-    if (!valid.has(selectedRadio)) {
-      setSelectedRadio(1);
-    }
-  }, [radioItems, selectedRadio]);
-
   const typeItems = ["All", ...uniqueTypes];
 
-  const uniqueAssignees = useMemo(() => {
-    let users = assigneeData;
-    if (effectiveDepartmentFilter !== "All") {
-      users = users.filter((u) => u.departmentText?.trim() === effectiveDepartmentFilter);
-    }
-    return users
-      .map((u) => ({
-        id: u.id ?? "",
-        name: `${u.firstName ?? ""} ${u.lastName ?? ""}`.trim(),
-      }))
-      .filter((u) => u.id && u.name)
-      .sort((a, b) => a.name.localeCompare(b.name, "tr"));
-  }, [assigneeData, effectiveDepartmentFilter]);
+  const uniqueAssignees = useMemo(
+    () => buildUniqueAssignees(assigneeData, sidebarBaseData, effectiveDepartmentFilter),
+    [assigneeData, sidebarBaseData, effectiveDepartmentFilter]
+  );
 
   const personStats = useMemo(() => buildPersonStats(filteredData), [filteredData]);
 
@@ -1394,8 +1433,15 @@ function KanbanPage() {
                           const filtered = uniqueAssignees.filter(({ name }) =>
                             !assigneeSearch || name.toLowerCase().includes(assigneeSearch.toLowerCase())
                           );
-                          const visible = assigneeSearch ? filtered.slice(0, 3) : filtered.slice(0, 2);
-                          const hiddenCount = assigneeSearch ? 0 : filtered.length - 2;
+                          const collapsedLimit = 8;
+                          const visible =
+                            assigneeSearch || assigneesExpanded
+                              ? filtered
+                              : filtered.slice(0, collapsedLimit);
+                          const hiddenCount =
+                            !assigneeSearch && !assigneesExpanded
+                              ? Math.max(0, filtered.length - collapsedLimit)
+                              : 0;
 
                           return (
                             <>
@@ -1433,12 +1479,14 @@ function KanbanPage() {
                               })}
 
                               {hiddenCount > 0 && (
-                                <div
-                                  className="px-3 pt-1 pb-0.5 flex items-center gap-1.5 cursor-default"
-                                  title={filtered.slice(2).map((a) => a.name).join("\n")}
+                                <button
+                                  type="button"
+                                  onClick={() => setAssigneesExpanded(true)}
+                                  className="w-full px-3 pt-1 pb-0.5 flex items-center gap-1.5 text-left hover:bg-slate-50 rounded-lg transition-colors"
+                                  aria-label={`Kalan ${hiddenCount} ekip üyesini göster`}
                                 >
                                   <div className="flex -space-x-1.5 shrink-0">
-                                    {filtered.slice(2, 5).map(({ id, name }) => {
+                                    {filtered.slice(collapsedLimit, collapsedLimit + 3).map(({ id, name }) => {
                                       const ini = name.split(" ").slice(0, 2).map((w) => w[0]?.toUpperCase() ?? "").join("");
                                       return (
                                         <span
@@ -1450,11 +1498,20 @@ function KanbanPage() {
                                       );
                                     })}
                                   </div>
-                                  <span className="text-[11px] text-slate-400 font-medium">
+                                  <span className="text-[11px] text-indigo-600 font-semibold">
                                     +{hiddenCount} kişi daha
                                   </span>
-                                  <span className="text-[10px] text-slate-300">· aramayı kullan</span>
-                                </div>
+                                </button>
+                              )}
+
+                              {assigneesExpanded && !assigneeSearch && filtered.length > collapsedLimit && (
+                                <button
+                                  type="button"
+                                  onClick={() => setAssigneesExpanded(false)}
+                                  className="w-full px-3 py-1 text-[11px] text-slate-500 hover:text-slate-700 text-left"
+                                >
+                                  Daha az göster
+                                </button>
                               )}
 
                               {assigneeSearch && filtered.length === 0 && (
