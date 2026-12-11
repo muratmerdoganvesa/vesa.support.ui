@@ -99,7 +99,7 @@ describe("countUniqueAssignees", () => {
 });
 
 describe("resolveEkibimTasks", () => {
-  it("filters Herkes tasks down to the team roster when available", () => {
+  it("filters Herkes tasks down to a true team roster when provided", () => {
     const result = resolveEkibimTasks(
       ["1", "2"],
       [{ AssigneeId: "9" }],
@@ -111,5 +111,11 @@ describe("resolveEkibimTasks", () => {
   it("falls back to radio=2 tasks when Herkes data is unavailable", () => {
     const teamTasks = [{ AssigneeId: "1" }, { AssigneeId: "3" }];
     expect(resolveEkibimTasks(["1", "2"], teamTasks, null)).toEqual(teamTasks);
+  });
+
+  it("must not treat an admin all-users roster as Ekibim (would equal Herkes)", () => {
+    // Prefer trusting radio=2 when caller passes null everyoneTasks.
+    const teamTasks = [{ AssigneeId: "1" }, { AssigneeId: "2" }];
+    expect(resolveEkibimTasks(["1", "2", "3", "4", "5"], teamTasks, null)).toEqual(teamTasks);
   });
 });
