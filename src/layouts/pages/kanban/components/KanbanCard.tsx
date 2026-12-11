@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { Mail } from "lucide-react";
 import { cn } from "lib/utils";
 import { getDueDateStatus, formatDueDateShort, DueDateStatus } from "../utils/dueDateHelpers";
+import { formatCreatedAtTiny } from "../utils/kanbanHelpers";
 import { Tooltip, TooltipContent, TooltipTrigger } from "components/ui/tooltip";
 import { Button } from "components/ui/button";
 import {
@@ -82,6 +83,7 @@ const KanbanCard: React.FC<KanbanCardProps> = ({ data }) => {
       ? `${formatDueDateShort(data.dueDate)} - gecikti`
       : formatDueDateShort(data.dueDate)
     : null;
+  const createdAtTiny = formatCreatedAtTiny(data.createdDate);
 
   const handleMailClick = (e: React.MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
@@ -112,23 +114,34 @@ const KanbanCard: React.FC<KanbanCardProps> = ({ data }) => {
         <p className="min-w-0 flex-1 text-[13px] font-semibold leading-snug tracking-tight text-slate-900 line-clamp-2">
           {data.Summary}
         </p>
-        {data.CanSendMail && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                onClick={handleMailClick}
-                variant="ghost"
-                className="h-5 w-5 shrink-0 p-0 text-sky-600 hover:bg-sky-50 hover:text-sky-700"
-                aria-label="Hatırlatma maili gönder"
-              >
-                <Mail className="size-3.5" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="top" className="text-xs">
-              Mail göndermek için tıklayınız.
-            </TooltipContent>
-          </Tooltip>
-        )}
+        <div className="flex shrink-0 flex-col items-end gap-0.5 pt-0.5">
+          {createdAtTiny && (
+            <time
+              dateTime={data.createdDate ?? undefined}
+              className="text-[9px] leading-none tabular-nums tracking-tight text-slate-400"
+              title={data.createdDate ?? undefined}
+            >
+              {createdAtTiny}
+            </time>
+          )}
+          {data.CanSendMail && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  onClick={handleMailClick}
+                  variant="ghost"
+                  className="h-5 w-5 shrink-0 p-0 text-sky-600 hover:bg-sky-50 hover:text-sky-700"
+                  aria-label="Hatırlatma maili gönder"
+                >
+                  <Mail className="size-3.5" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="top" className="text-xs">
+                Mail göndermek için tıklayınız.
+              </TooltipContent>
+            </Tooltip>
+          )}
+        </div>
       </div>
 
       {subtitle && (
