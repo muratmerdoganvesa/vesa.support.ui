@@ -122,9 +122,10 @@ export type TeamScopeStats = {
 };
 
 /**
- * Ekibim should show tasks for the whole team roster.
- * When the viewer can load Herkes (radio 3), filter that set by team member ids
- * instead of relying on the often-incomplete radio=2 payload.
+ * Prefer apiKanbanGet(2) team payload.
+ * Optional everyoneTasks filter is only a safety net when teamMemberIds is a
+ * true team roster (never the admin "all users" list — that made Ekibim=Herkes
+ * for admin + genel müdür).
  */
 export const resolveEkibimTasks = <T extends { AssigneeId?: string | null }>(
   teamMemberIds: string[],
