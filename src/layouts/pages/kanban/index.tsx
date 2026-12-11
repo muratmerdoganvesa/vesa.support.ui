@@ -11,7 +11,7 @@ import PeopleStatsView from "./components/PeopleStatsView";
 // import KanbanCalendarView from "./components/KanbanCalendarView"; // takvim görünümü devre dışı
 import KanbanStatsDialog from "./components/KanbanStatsDialog";
 import { useProjectCatalog } from "./hooks/useProjectCatalog";
-import { buildPersonStats } from "./utils/buildPersonStats";
+import { buildPersonStats, toPersonRoster } from "./utils/buildPersonStats";
 import { isOverdue, isDueToday, isDueThisWeek, formatDueDate, getDueDateStatus } from "./utils/dueDateHelpers";
 
 import {
@@ -879,10 +879,19 @@ function KanbanPage() {
       );
       setAllData(fixedData);
       setFilteredData(fixedData);
+      const radio = selectedRadioRef.current;
+      const rosterPeople =
+        radio === 2
+          ? ekibimTeamUsersRef.current.filter((u) => u.id).length
+          : radio === 3
+            ? assigneeDataRef.current.filter((u) => u.id).length
+            : radio === 1
+              ? 1
+              : countUniqueAssignees(fixedData);
       setTeamScopeStats((prev) => ({
         ...prev,
-        [selectedRadioRef.current]: {
-          people: countUniqueAssignees(fixedData),
+        [radio]: {
+          people: rosterPeople > 0 ? rosterPeople : countUniqueAssignees(fixedData),
           tasks: fixedData.length,
         },
       }));
@@ -902,7 +911,21 @@ function KanbanPage() {
       radios.map(async (radio) => {
         try {
           const items = await loadKanbanItemsForRadio(radio, projectId ?? undefined, teamUsers);
-          return [radio, { people: countUniqueAssignees(items), tasks: items.length }] as const;
+          const rosterPeople =
+            radio === 2
+              ? teamUsers.filter((u) => u.id).length
+              : radio === 3
+                ? assigneeDataRef.current.filter((u) => u.id).length
+                : radio === 1
+                  ? 1
+                  : countUniqueAssignees(items);
+          return [
+            radio,
+            {
+              people: rosterPeople > 0 ? rosterPeople : countUniqueAssignees(items),
+              tasks: items.length,
+            },
+          ] as const;
         } catch (error) {
           console.error(`Error loading team scope stats for radio ${radio}:`, error);
           return [radio, { people: 0, tasks: 0 }] as const;
@@ -1361,7 +1384,16 @@ function KanbanPage() {
     ]
   );
 
-  const personStats = useMemo(() => buildPersonStats(filteredData), [filteredData]);
+  const personStats = useMemo(() => {
+    const rosterUsers =
+      selectedRadio === 2
+        ? ekibimTeamUsers
+        : selectedRadio === 3
+          ? assigneeData
+          : [];
+    const roster = rosterUsers.length > 0 ? toPersonRoster(rosterUsers) : undefined;
+    return buildPersonStats(filteredData, roster);
+  }, [filteredData, selectedRadio, ekibimTeamUsers, assigneeData]);
 
   const handlePersonClick = useCallback(
     (userId: string) => {
@@ -1427,6 +1459,7 @@ function KanbanPage() {
         onRadioChange={setSelectedRadio}
         teamScopeStats={teamScopeStats}
         ekibimTeamUsers={ekibimTeamUsers}
+        assigneePoolUsers={assigneeData}
         showDepthControl={showDepthControl}
         ekibimTeamDepth={ekibimTeamDepth}
         onDepthChange={setEkibimTeamDepth}
