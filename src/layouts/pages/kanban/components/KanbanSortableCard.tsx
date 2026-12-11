@@ -38,12 +38,10 @@ const KanbanSortableCard = ({ card, onCardClick, isAnyDragging = false }: Kanban
       tabIndex={0}
       aria-label={`Görev: ${card.Summary}`}
       className={cn(
-        "my-0.5 overflow-hidden rounded-xl border border-slate-200/90 bg-white shadow-sm shadow-slate-200/40",
-        "cursor-grab active:cursor-grabbing transition-all duration-200",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(62,93,143,0.35)]",
-        // Disable hover effects while any card is being dragged to prevent stuck styles
-        !isAnyDragging && "hover:-translate-y-0.5 hover:border-[rgba(62,93,143,0.28)] hover:shadow-md hover:shadow-slate-200/70",
-        isDragging ? "pointer-events-none scale-[0.98] opacity-40 shadow-none" : "opacity-100",
+        "cursor-grab rounded-xl active:cursor-grabbing",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b6fd6]/35",
+        !isAnyDragging && "transition-transform hover:-translate-y-0.5",
+        isDragging ? "pointer-events-none scale-[0.98] opacity-40" : "opacity-100"
       )}
     >
       <KanbanCard data={card} />
