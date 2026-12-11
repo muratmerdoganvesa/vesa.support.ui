@@ -76,7 +76,7 @@ const STATUS_CONFIG = [
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 const AVATAR_PALETTES = [
-  { bg: "bg-indigo-100", text: "text-indigo-700" },
+  { bg: "bg-[rgba(62,93,143,0.14)]", text: "text-[#324d7a]" },
   { bg: "bg-violet-100", text: "text-violet-700" },
   { bg: "bg-sky-100",    text: "text-sky-700"    },
   { bg: "bg-emerald-100",text: "text-emerald-700"},
@@ -231,7 +231,7 @@ const KanbanStatsDialog: React.FC<KanbanStatsDialogProps> = ({
 
         {/* ── Dialog Header ── */}
         <DialogHeader className="flex-row items-center gap-3 px-6 py-4 border-b border-slate-100 bg-gradient-to-r from-slate-50 to-white shrink-0 space-y-0">
-          <div className="flex items-center justify-center w-9 h-9 rounded-xl bg-indigo-600 text-white shrink-0">
+          <div className="flex items-center justify-center w-9 h-9 rounded-xl bg-[#3e5d8f] text-white shrink-0">
             <TrendingUp className="w-4 h-4" />
           </div>
           <div className="flex-1 min-w-0">

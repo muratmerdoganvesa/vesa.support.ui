@@ -105,7 +105,7 @@ const MobileBoard = ({ data, columns, onCardClick, onMove }: MobileBoardProps) =
                 <button
                   type="button"
                   onClick={() => onCardClick(card)}
-                  className="w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+                  className="w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6b86b0]"
                   aria-label={`Görevi düzenle: ${card.Summary}`}
                 >
                   <KanbanCard data={card} />
@@ -326,7 +326,7 @@ const KanbanBoard = ({
 
       <DragOverlay dropAnimation={{ duration: 120, easing: "ease" }}>
         {activeCard ? (
-          <div className="rounded-xl border border-indigo-300 bg-white shadow-2xl shadow-indigo-200/60 rotate-1 scale-[1.03] cursor-grabbing">
+          <div className="rounded-xl border border-[rgba(62,93,143,0.35)] bg-white shadow-2xl shadow-[0_16px_40px_rgba(62,93,143,0.18)] rotate-1 scale-[1.03] cursor-grabbing">
             <KanbanCard data={activeCard} />
           </div>
         ) : null}
