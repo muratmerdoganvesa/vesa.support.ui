@@ -1,44 +1,46 @@
 import { AlertTriangle, Users, CheckCircle2, ListTodo, BarChart3, Loader2 } from "lucide-react";
 import { cn } from "lib/utils";
 import { PersonKanbanStats, KANBAN_STATUSES } from "../utils/buildPersonStats";
+import { STATUS_LABELS, getStatusLabel } from "../types/kanban.types";
 import { useUserPhotos } from "../hooks/useUserPhotos";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
+// Labels come from STATUS_LABELS (same source as board columns: Analiz / Cutover).
 
 const STATUS_CONFIG: Record<
   string,
   { label: string; color: string; bar: string; textColor: string; bg: string }
 > = {
   Backlog: {
-    label: "Analiz",
+    label: STATUS_LABELS.Backlog,
     color: "bg-slate-400",
     bar: "bg-slate-400",
     textColor: "text-slate-600",
     bg: "bg-slate-50",
   },
   Realization: {
-    label: "Realization",
+    label: STATUS_LABELS.Realization,
     color: "bg-blue-500",
     bar: "bg-blue-500",
     textColor: "text-blue-600",
     bg: "bg-blue-50",
   },
   UAT: {
-    label: "UAT",
+    label: STATUS_LABELS.UAT,
     color: "bg-violet-500",
     bar: "bg-violet-500",
     textColor: "text-violet-600",
     bg: "bg-violet-50",
   },
   Preparation: {
-    label: "Cutover",
+    label: STATUS_LABELS.Preparation,
     color: "bg-amber-400",
     bar: "bg-amber-400",
     textColor: "text-amber-600",
     bg: "bg-amber-50",
   },
   Done: {
-    label: "Done",
+    label: STATUS_LABELS.Done,
     color: "bg-emerald-500",
     bar: "bg-emerald-500",
     textColor: "text-emerald-600",
@@ -336,7 +338,9 @@ const PeopleStatsView = ({ stats, onPersonClick }: PeopleStatsViewProps) => {
         {KANBAN_STATUSES.map((s) => (
           <div key={s} className="flex items-center gap-1.5">
             <div className={cn("w-2.5 h-2.5 rounded-full shrink-0", STATUS_CONFIG[s].bar)} />
-            <span className="text-[11px] text-slate-500 font-medium">{s}</span>
+            <span className="text-[11px] text-slate-500 font-medium">
+              {getStatusLabel(s)}
+            </span>
           </div>
         ))}
       </div>
