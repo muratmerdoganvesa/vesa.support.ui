@@ -1423,13 +1423,12 @@ function KanbanPage() {
                 />
               )}
 
-              {/* ── Left sidebar ── */}
+              {/* ── Left sidebar (mobile drawer; desktop filters live in top bar) ── */}
               <aside
                 className={cn(
                   "flex flex-col border-r border-slate-200/80 bg-white/95 backdrop-blur-md transition-transform duration-300 ease-in-out",
-                  "fixed inset-y-0 left-0 z-50 w-72 shadow-xl shadow-slate-300/40",
-                  sidebarOpen ? "translate-x-0" : "-translate-x-full",
-                  "lg:translate-x-0 lg:sticky lg:top-0 lg:self-start lg:w-56 lg:shrink-0 lg:shadow-none lg:z-auto lg:inset-y-auto lg:left-auto"
+                  "fixed inset-y-0 left-0 z-50 w-72 shadow-xl shadow-slate-300/40 lg:hidden",
+                  sidebarOpen ? "translate-x-0" : "-translate-x-full"
                 )}
                 style={{ height: "100%" }}
               >
@@ -1552,11 +1551,11 @@ function KanbanPage() {
                                 aria-pressed={isActive}
                                 title={
                                   depth === 1
-                                    ? "Direkt yönettiğiniz departman"
-                                    : "Direkt + bir seviye alt departmanlar"
+                                    ? "Organizasyon şemasındaki doğrudan bağlılar"
+                                    : "Doğrudan bağlılar + bir seviye daha"
                                 }
                               >
-                                {depth}. Seviye
+                                {depth === 1 ? "Direkt" : "2. Seviye"}
                               </button>
                             );
                           })}
@@ -2100,6 +2099,175 @@ function KanbanPage() {
                   </div>
                 </div>
 
+                {/* Desktop filter strip — mock Görev panosu yaklaşımı */}
+                <div className="hidden shrink-0 flex-col gap-2.5 border-b border-slate-200/70 bg-white/80 px-4 py-2.5 lg:flex">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div
+                      className="flex items-center gap-0.5 rounded-xl bg-slate-100/90 p-0.5"
+                      role="group"
+                      aria-label="Ekip kapsamı"
+                    >
+                      {radioItems.map(({ value, label }) => {
+                        const scope = teamScopeStats[value];
+                        const peopleCount =
+                          value === 2 && !scope
+                            ? ekibimTeamUsers.filter((u) => u.id).length
+                            : scope?.people;
+                        const isActive = selectedRadio === value;
+                        return (
+                          <button
+                            key={value}
+                            type="button"
+                            onClick={() => setSelectedRadio(value)}
+                            className={cn(
+                              "rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors",
+                              isActive
+                                ? "bg-white text-[#3e5d8f] shadow-sm"
+                                : "text-slate-500 hover:text-slate-700"
+                            )}
+                            aria-pressed={isActive}
+                          >
+                            {label}
+                            {peopleCount != null && (
+                              <span className="ml-1.5 tabular-nums text-[10px] opacity-70">
+                                {peopleCount}
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {selectedRadio === 2 && (isManager || isAdminUser || hasPerm) && (
+                      <div
+                        className="flex items-center gap-0.5 rounded-xl bg-slate-100/90 p-0.5"
+                        role="group"
+                        aria-label="Ekibim seviye derinliği"
+                      >
+                        {([1, 2] as const).map((depth) => {
+                          const isActive = ekibimTeamDepth === depth;
+                          return (
+                            <button
+                              key={depth}
+                              type="button"
+                              onClick={() => setEkibimTeamDepth(depth)}
+                              className={cn(
+                                "rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition-colors",
+                                isActive
+                                  ? "bg-white text-[#3e5d8f] shadow-sm"
+                                  : "text-slate-500 hover:text-slate-700"
+                              )}
+                              aria-pressed={isActive}
+                              title={
+                                depth === 1
+                                  ? "Organizasyon şemasındaki doğrudan bağlılar"
+                                  : "Doğrudan bağlılar + bir seviye daha"
+                              }
+                            >
+                              {depth === 1 ? "Direkt bağlı" : "2. Seviye"}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    <div className="mx-1 hidden h-5 w-px bg-slate-200 sm:block" />
+
+                    <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Görev türü">
+                      {typeItems.map((type) => {
+                        const isActive = currentFilter === type;
+                        const typeCount =
+                          type === "All"
+                            ? sidebarBaseData.length
+                            : sidebarBaseData.filter((d) => d.Type === type).length;
+                        return (
+                          <button
+                            key={type}
+                            type="button"
+                            onClick={() => handleFilterChange(type)}
+                            className={cn(
+                              "rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
+                              isActive
+                                ? "border-[rgba(62,93,143,0.35)] bg-[rgba(62,93,143,0.1)] text-[#3e5d8f]"
+                                : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                            )}
+                          >
+                            {type === "All" ? "Tümü" : type}
+                            <span className="ml-1 tabular-nums text-[10px] opacity-70">{typeCount}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="sr-only" htmlFor="kanban-dept-filter">
+                      Departman
+                    </label>
+                    <select
+                      id="kanban-dept-filter"
+                      className="h-8 max-w-[200px] rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700"
+                      value={effectiveDepartmentFilter}
+                      onChange={(e) => handleDepartmentFilter(e.target.value)}
+                      aria-label="Departman filtresi"
+                    >
+                      <option value="All">Departman: Tümü</option>
+                      {departmentTreeItems.map((item) => (
+                        <option key={item.id} value={item.name}>
+                          {`${"— ".repeat(item.depth)}${item.name}`}
+                        </option>
+                      ))}
+                    </select>
+
+                    <label className="sr-only" htmlFor="kanban-assignee-filter">
+                      Atanan kişi
+                    </label>
+                    <select
+                      id="kanban-assignee-filter"
+                      className="h-8 max-w-[200px] rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700"
+                      value={currentAssigneeFilter}
+                      onChange={(e) => handleAssigneeFilter(e.target.value)}
+                      aria-label="Atanan kişi filtresi"
+                    >
+                      <option value="All">Atanan kişi: Tümü</option>
+                      {uniqueAssignees.map(({ id, name }) => (
+                        <option key={id} value={id}>
+                          {name}
+                        </option>
+                      ))}
+                    </select>
+
+                    <label className="sr-only" htmlFor="kanban-priority-filter">
+                      Öncelik
+                    </label>
+                    <select
+                      id="kanban-priority-filter"
+                      className="h-8 max-w-[180px] rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700"
+                      value={currentPriorityFilter}
+                      onChange={(e) => {
+                        const next = e.target.value;
+                        setCurrentPriorityFilter(next);
+                        applyFilters(
+                          currentFilter,
+                          searchTerm,
+                          next,
+                          currentAssigneeFilter,
+                          currentProjectFilter,
+                          currentDueDateFilter,
+                          effectiveDepartmentFilter
+                        );
+                      }}
+                      aria-label="Öncelik filtresi"
+                    >
+                      <option value="All">Öncelik: Tümü</option>
+                      {PRIORITY_OPTIONS.map((p) => (
+                        <option key={p} value={p}>
+                          {p}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
 
                 {/* Board / List area */}
                 <div
