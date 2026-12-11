@@ -472,6 +472,9 @@ function KanbanPage() {
   const selectedRadioRef = useRef<number>(2);
   const deepLinkOpenedRef = useRef<string | null>(null);
   const [boardReady, setBoardReady] = useState(false);
+  /** Disables Kendim/Ekibim/Herkes + depth toggles while a scope fetch is in flight */
+  const [scopeLoading, setScopeLoading] = useState(false);
+  const pendingScopeRef = useRef<{ radio?: number; depth?: 1 | 2 } | null>(null);
 
   const deepLinkCardId = routeCardId || searchParams.get("cardId") || undefined;
 
@@ -1275,14 +1278,32 @@ function KanbanPage() {
 
     let cancelled = false;
     const fetchData = async () => {
+      setScopeLoading(true);
       dispatchBusy({ isBusy: true });
-      // Assignee pool (Herkes) + Ekibim team roster (teamScope) separately.
-      const teamUsers = await fetchUsers(false);
-      if (cancelled) return;
-      await fetchedKanbanData(false, null, teamUsers);
-      if (cancelled) return;
-      dispatchBusy({ isBusy: false });
-      setBoardReady(true);
+      try {
+        // Assignee pool (Herkes) + Ekibim team roster (teamScope) separately.
+        const teamUsers = await fetchUsers(false);
+        if (cancelled) return;
+        await fetchedKanbanData(false, null, teamUsers);
+        if (cancelled) return;
+        setBoardReady(true);
+
+        // Apply a scope click that arrived while loading (queued).
+        const pending = pendingScopeRef.current;
+        pendingScopeRef.current = null;
+        if (pending?.depth && pending.depth !== ekibimTeamDepthRef.current) {
+          setEkibimTeamDepth(pending.depth);
+        } else if (pending?.radio != null && pending.radio !== selectedRadioRef.current) {
+          setSelectedRadio(pending.radio);
+        }
+      } catch (error) {
+        console.error("Error loading kanban scope data:", error);
+      } finally {
+        if (!cancelled) {
+          dispatchBusy({ isBusy: false });
+          setScopeLoading(false);
+        }
+      }
     };
     void fetchData();
     return () => {
@@ -1431,6 +1452,28 @@ function KanbanPage() {
   const showDepthControl =
     selectedRadio === 2 && (isManager || isAdminUser || hasPerm);
 
+  const handleRadioChange = useCallback(
+    (value: number) => {
+      if (scopeLoading) {
+        pendingScopeRef.current = { ...(pendingScopeRef.current ?? {}), radio: value };
+        return;
+      }
+      setSelectedRadio(value);
+    },
+    [scopeLoading]
+  );
+
+  const handleDepthChange = useCallback(
+    (depth: 1 | 2) => {
+      if (scopeLoading) {
+        pendingScopeRef.current = { ...(pendingScopeRef.current ?? {}), depth };
+        return;
+      }
+      setEkibimTeamDepth(depth);
+    },
+    [scopeLoading]
+  );
+
   const groupingLabel =
     viewContext === "all-projects" && currentProjectFilter === "All"
       ? "Proje"
@@ -1456,13 +1499,14 @@ function KanbanPage() {
         onAddCard={handleAddCard}
         radioItems={radioItems}
         selectedRadio={selectedRadio}
-        onRadioChange={setSelectedRadio}
+        onRadioChange={handleRadioChange}
         teamScopeStats={teamScopeStats}
         ekibimTeamUsers={ekibimTeamUsers}
         assigneePoolUsers={assigneeData}
         showDepthControl={showDepthControl}
         ekibimTeamDepth={ekibimTeamDepth}
-        onDepthChange={setEkibimTeamDepth}
+        onDepthChange={handleDepthChange}
+        scopeControlsDisabled={scopeLoading}
         typeItems={typeItems}
         currentFilter={currentFilter}
         onTypeFilter={handleFilterChange}
