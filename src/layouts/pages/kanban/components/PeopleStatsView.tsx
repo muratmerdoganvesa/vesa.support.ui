@@ -47,7 +47,7 @@ const STATUS_CONFIG: Record<
 };
 
 const AVATAR_PALETTES = [
-  { bg: "bg-indigo-100", text: "text-indigo-700", ring: "ring-indigo-200" },
+  { bg: "bg-[rgba(62,93,143,0.14)]", text: "text-[#324d7a]", ring: "ring-[rgba(62,93,143,0.22)]" },
   { bg: "bg-violet-100", text: "text-violet-700", ring: "ring-violet-200" },
   { bg: "bg-sky-100", text: "text-sky-700", ring: "ring-sky-200" },
   { bg: "bg-emerald-100", text: "text-emerald-700", ring: "ring-emerald-200" },
@@ -160,7 +160,7 @@ const PersonCard = ({ person, getPhoto, onPersonClick }: PersonCardProps) => {
     <button
       type="button"
       onClick={() => onPersonClick(person.userId)}
-      className="w-full text-left bg-white rounded-2xl border border-slate-200 shadow-sm p-4 flex flex-col gap-3 hover:shadow-md hover:ring-1 hover:ring-indigo-100 hover:border-indigo-200 transition-all duration-200 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300"
+      className="w-full text-left bg-white rounded-2xl border border-slate-200 shadow-sm p-4 flex flex-col gap-3 hover:shadow-md hover:ring-1 hover:ring-[rgba(62,93,143,0.14)] hover:border-[rgba(62,93,143,0.22)] transition-all duration-200 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(62,93,143,0.35)]"
       tabIndex={0}
       aria-label={`${person.name} – ${person.total} görev`}
     >
@@ -170,7 +170,7 @@ const PersonCard = ({ person, getPhoto, onPersonClick }: PersonCardProps) => {
 
         <div className="flex-1 min-w-0 pt-0.5">
           <div className="flex items-start justify-between gap-2">
-            <p className="font-semibold text-slate-800 text-sm leading-snug truncate group-hover:text-indigo-700 transition-colors">
+            <p className="font-semibold text-slate-800 text-sm leading-snug truncate group-hover:text-[#324d7a] transition-colors">
               {person.name}
             </p>
             <span
@@ -261,7 +261,7 @@ const PersonCard = ({ person, getPhoto, onPersonClick }: PersonCardProps) => {
           <span className="text-emerald-600 font-bold tabular-nums">{person.donePercent}%</span>
           <span>tamamlandı</span>
         </div>
-        <span className="text-[10px] text-slate-300 font-medium group-hover:text-indigo-400 transition-colors">
+        <span className="text-[10px] text-slate-300 font-medium group-hover:text-[#6b86b0] transition-colors">
           Filtreyle gör →
         </span>
       </div>
@@ -305,10 +305,10 @@ const PeopleStatsView = ({ stats, onPersonClick }: PeopleStatsViewProps) => {
       {/* ── Summary KPIs ── */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <SummaryKpi
-          icon={<Users className="w-4 h-4 text-indigo-600" />}
+          icon={<Users className="w-4 h-4 text-[#3e5d8f]" />}
           label="Kişi Sayısı"
           value={stats.length}
-          accent="bg-indigo-50"
+          accent="bg-[rgba(62,93,143,0.08)]"
         />
         <SummaryKpi
           icon={<ListTodo className="w-4 h-4 text-sky-600" />}
