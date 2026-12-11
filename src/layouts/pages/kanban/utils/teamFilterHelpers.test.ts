@@ -3,6 +3,7 @@ import {
   buildDepartmentItems,
   buildDepartmentUserMap,
   buildUniqueAssignees,
+  collectUserIdsForDepartments,
   countUniqueAssignees,
   mergeUsersById,
   resolveEffectiveDepartmentFilter,
@@ -46,6 +47,30 @@ describe("buildUniqueAssignees", () => {
       "All"
     );
     expect(result.map((u) => u.id)).toContain("9");
+  });
+
+  it("keeps users from descendant department names when match set is provided", () => {
+    const result = buildUniqueAssignees(
+      users,
+      [],
+      "SAP",
+      new Set(["SAP MM", "SAP FI"])
+    );
+    expect(result.map((u) => u.id)).toEqual(["1", "2", "3"]);
+  });
+});
+
+describe("collectUserIdsForDepartments", () => {
+  it("unions user ids across department names without duplicates", () => {
+    const map = new Map([
+      ["SAP MM", ["1", "3"]],
+      ["SAP FI", ["2", "1"]],
+    ]);
+    expect(collectUserIdsForDepartments(map, ["SAP MM", "SAP FI"])).toEqual([
+      "1",
+      "3",
+      "2",
+    ]);
   });
 });
 
