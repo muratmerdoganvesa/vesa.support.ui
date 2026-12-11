@@ -1375,7 +1375,24 @@ function CreateRequest({ ...rest }: createTicketProps) {
         return;
       }
 
-      const normalizedAddedMailAddresses = normalizeEmails(ccEmails.join(" "));
+      // Commit typed-but-not-chipped CC (Space/Enter was never pressed).
+      const pendingCc = ccInputValue.trim();
+      let effectiveCcEmails = [...ccEmails];
+      if (pendingCc) {
+        if (!validateEmail(pendingCc)) {
+          dispatchAlert({ message: "CC alanındaki e-posta geçersiz. Düzeltin veya temizleyin.", type: "Warning" });
+          return;
+        }
+        if (!effectiveCcEmails.includes(pendingCc)) {
+          effectiveCcEmails = [...effectiveCcEmails, pendingCc];
+          setCcEmails(effectiveCcEmails);
+        }
+        setCcInputValue("");
+      }
+
+      const normalizedAddedMailAddresses = normalizeEmails(effectiveCcEmails.join(" "));
+      const ccRecipients =
+        effectiveCcEmails.length > 0 ? effectiveCcEmails : undefined;
 
       const conf = getConfiguration();
       const api = new TicketApi(conf);
@@ -1383,9 +1400,9 @@ function CreateRequest({ ...rest }: createTicketProps) {
       if (encodedHtml || newSelectedFiles.length > 0) {
         const fileDataArray = await Promise.all(newSelectedFiles.map(async (file) => ({ fileName: file.name, base64: await fileToBase64(file), fileType: file.type })));
         const newComment = { body: encodedHtml, files: fileDataArray };
-        await api.apiTicketPost(1, null, { ...ticketForm, isFromEmail: false, isSend, ticketComment: [...ticketForm.ticketComment, newComment], addedMailAddresses: normalizedAddedMailAddresses, customerEffortContact: normalizeCustomerEffortContact(customerEffortContact), tasks: null });
+        await api.apiTicketPost(1, ccRecipients, { ...ticketForm, isFromEmail: false, isSend, ticketComment: [...ticketForm.ticketComment, newComment], addedMailAddresses: normalizedAddedMailAddresses, customerEffortContact: normalizeCustomerEffortContact(customerEffortContact), tasks: null });
       } else {
-        await api.apiTicketPost(1, null, { ...ticketForm, isFromEmail: false, isSend, ticketComment: [], addedMailAddresses: normalizedAddedMailAddresses, customerEffortContact: normalizeCustomerEffortContact(customerEffortContact), tasks: null });
+        await api.apiTicketPost(1, ccRecipients, { ...ticketForm, isFromEmail: false, isSend, ticketComment: [], addedMailAddresses: normalizedAddedMailAddresses, customerEffortContact: normalizeCustomerEffortContact(customerEffortContact), tasks: null });
       }
 
       const taskMsg = "";
@@ -1433,7 +1450,20 @@ function CreateRequest({ ...rest }: createTicketProps) {
 
       const conf = getConfiguration();
       const api = new TicketApi(conf);
-      const normalizedAddedMailAddresses = normalizeEmails(ccEmails.join(" "));
+      const pendingCc = ccInputValue.trim();
+      let effectiveCcEmails = [...ccEmails];
+      if (pendingCc) {
+        if (!validateEmail(pendingCc)) {
+          dispatchAlert({ message: "CC alanındaki e-posta geçersiz. Düzeltin veya temizleyin.", type: "Warning" });
+          return;
+        }
+        if (!effectiveCcEmails.includes(pendingCc)) {
+          effectiveCcEmails = [...effectiveCcEmails, pendingCc];
+          setCcEmails(effectiveCcEmails);
+        }
+        setCcInputValue("");
+      }
+      const normalizedAddedMailAddresses = normalizeEmails(effectiveCcEmails.join(" "));
       const normalizedCustomerEffortContact = normalizeCustomerEffortContact(customerEffortContact);
       const baseDtoWithDept = { ...updatedTicketForm, isSend, ticketDepartmentId: selectedDepartment.id, addedMailAddresses: normalizedAddedMailAddresses, customerEffortContact: normalizedCustomerEffortContact };
 
