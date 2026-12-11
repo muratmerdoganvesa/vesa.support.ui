@@ -106,3 +106,37 @@ export const mergeUsersById = <T extends { id?: string | null }>(
   }
   return Array.from(byId.values());
 };
+
+export const countUniqueAssignees = (tasks: TaskAssigneeLike[]): number => {
+  const ids = new Set<string>();
+  for (const task of tasks) {
+    const id = task.AssigneeId?.trim();
+    if (id) ids.add(id);
+  }
+  return ids.size;
+};
+
+export type TeamScopeStats = {
+  people: number;
+  tasks: number;
+};
+
+/**
+ * Ekibim should show tasks for the whole team roster.
+ * When the viewer can load Herkes (radio 3), filter that set by team member ids
+ * instead of relying on the often-incomplete radio=2 payload.
+ */
+export const resolveEkibimTasks = <T extends { AssigneeId?: string | null }>(
+  teamMemberIds: string[],
+  teamRadioTasks: T[],
+  everyoneTasks: T[] | null
+): T[] => {
+  const teamIds = new Set(teamMemberIds.filter(Boolean));
+  if (everyoneTasks && teamIds.size > 0) {
+    return everyoneTasks.filter((task) => {
+      const id = task.AssigneeId?.trim();
+      return Boolean(id && teamIds.has(id));
+    });
+  }
+  return teamRadioTasks;
+};
