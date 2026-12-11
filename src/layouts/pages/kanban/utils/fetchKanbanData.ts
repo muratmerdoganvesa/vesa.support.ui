@@ -25,7 +25,8 @@ export interface KanbanTasksListDtoFixed  {
 export const mapKanbanItem = (item: KanbanTasksListDto): KanbanTasksListDtoFixed => ({
     Id: item.id,
     Assignee: `${item.assignee?.firstName ?? ""} ${item.assignee?.lastName ?? ""}`.trim(),
-    AssigneeId: item.assignee?.id ?? "",
+    // Prefer assigneId so open tasks cleared for Pasif (isBlocked) users stay unassigned.
+    AssigneeId: item.assigneId ?? item.assignee?.id ?? "",
     RankId: item.rankId,
     Priority: item.priority,
     Status: item.status,

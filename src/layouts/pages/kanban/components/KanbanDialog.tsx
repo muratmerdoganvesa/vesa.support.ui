@@ -554,7 +554,9 @@ const KanbanDialog: React.FC<KanbanDialogProps> = ({ props, assigneeData = [] })
           >
             <option value="">Select Assignee</option>
             {assigneeData &&
-              assigneeData.map((item: UserAppDtoWithoutPhoto) => {
+              assigneeData
+                .filter((u) => u.isBlocked !== true)
+                .map((item: UserAppDtoWithoutPhoto) => {
                 const fullName = `${item.firstName || ""} ${item.lastName || ""}`.trim();
                 return (
                   <option key={item.id} value={fullName} data-id={item.id}>
