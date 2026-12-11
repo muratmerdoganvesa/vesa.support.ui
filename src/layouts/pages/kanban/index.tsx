@@ -33,12 +33,22 @@ import {
   buildDepartmentItems,
   buildDepartmentUserMap,
   buildUniqueAssignees,
+  collectUserIdsForDepartments,
   countUniqueAssignees,
   mergeUsersById,
   resolveEffectiveDepartmentFilter,
   resolveSelectedTeamRadio,
   type TeamScopeStats,
 } from "./utils/teamFilterHelpers";
+import { fetchTicketDepartments } from "layouts/pages/ticketProjects/api/fetchTicketDepartments";
+import {
+  buildDepartmentTree,
+  buildRelevantDepartmentNodes,
+  flattenDepartmentTree,
+  getSelfAndDescendantNames,
+  type DepartmentNode,
+  type DepartmentTreeListItem,
+} from "layouts/pages/ticketProjects/utils/departmentTree";
 import {
   KANBAN_BRAND,
   kanbanActiveCountClass,
@@ -475,6 +485,8 @@ function KanbanPage() {
   const [assigneeData, setAssigneeData] = useState<UserAppDtoWithoutPhoto[]>([]);
   /** Ekibim roster: admin+genel müdür dahil yalnızca yönetilen ekip (Herkes ile karışmaz) */
   const [ekibimTeamUsers, setEkibimTeamUsers] = useState<UserAppDtoWithoutPhoto[]>([]);
+  /** Full VESA department hierarchy (parentDepartmentId) for sidebar tree */
+  const [departmentHierarchy, setDepartmentHierarchy] = useState<DepartmentNode[]>([]);
   const [allData, setAllData] = useState<KanbanTasksListDtoFixed[]>([]);
   const [filteredData, setFilteredData] = useState<KanbanTasksListDtoFixed[]>([]);
   const [currentFilter, setCurrentFilter] = useState<string>("All");
@@ -636,6 +648,24 @@ function KanbanPage() {
     void loadPermissions();
   }, []);
 
+  // ── Department hierarchy (parent/child) for sidebar tree ──────────────────
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadHierarchy = async () => {
+      try {
+        const nodes = await fetchTicketDepartments();
+        if (!cancelled) setDepartmentHierarchy(nodes);
+      } catch (error) {
+        console.error("Error loading department hierarchy for kanban:", error);
+      }
+    };
+    void loadHierarchy();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   // ── Derived stats ─────────────────────────────────────────────────────────
 
   const stats = useMemo(() => {
@@ -685,19 +715,77 @@ function KanbanPage() {
     [departmentUserMap, sidebarBaseData]
   );
 
-  // Always offer "Tümü" so a single department is never forced on the team view.
-  const showDepartmentAll = departmentItems.length > 0;
-
-  const effectiveDepartmentFilter = useMemo(
-    () => resolveEffectiveDepartmentFilter(departmentItems, currentDepartmentFilter),
-    [departmentItems, currentDepartmentFilter]
+  const relevantDepartmentNodes = useMemo(
+    () => buildRelevantDepartmentNodes(departmentHierarchy, departmentItems),
+    [departmentHierarchy, departmentItems]
   );
 
+  const departmentTreeItems = useMemo((): DepartmentTreeListItem[] => {
+    if (relevantDepartmentNodes.length === 0) {
+      return departmentItems.map((name) => ({
+        id: `orphan:${name}`,
+        name,
+        parentId: null,
+        depth: 0,
+        hasChildren: false,
+        count: (departmentUserMap.get(name) ?? []).filter((id) =>
+          sidebarBaseData.some((t) => t.AssigneeId === id)
+        ).length,
+      }));
+    }
+
+    return flattenDepartmentTree(buildDepartmentTree(relevantDepartmentNodes)).map((node) => {
+      const matchNames = getSelfAndDescendantNames(relevantDepartmentNodes, node.name);
+      const userIds = collectUserIdsForDepartments(departmentUserMap, matchNames);
+      const count = sidebarBaseData.filter(
+        (t) => t.AssigneeId && userIds.includes(t.AssigneeId)
+      ).length;
+      return {
+        id: node.id,
+        name: node.name,
+        parentId: node.parentId,
+        depth: node.depth,
+        hasChildren: node.children.length > 0,
+        count,
+      };
+    });
+  }, [relevantDepartmentNodes, departmentItems, departmentUserMap, sidebarBaseData]);
+
+  // Always offer "Tümü" so a single department is never forced on the team view.
+  const showDepartmentAll = departmentTreeItems.length > 0;
+
+  const effectiveDepartmentFilter = useMemo(
+    () =>
+      resolveEffectiveDepartmentFilter(
+        departmentTreeItems.map((d) => d.name),
+        currentDepartmentFilter
+      ),
+    [departmentTreeItems, currentDepartmentFilter]
+  );
+
+  const effectiveDepartmentMatchNames = useMemo(() => {
+    if (effectiveDepartmentFilter === "All") return null;
+    if (relevantDepartmentNodes.length === 0) {
+      return new Set([effectiveDepartmentFilter]);
+    }
+    return getSelfAndDescendantNames(relevantDepartmentNodes, effectiveDepartmentFilter);
+  }, [effectiveDepartmentFilter, relevantDepartmentNodes]);
+
   const departmentFilteredBaseData = useMemo(() => {
-    if (effectiveDepartmentFilter === "All") return sidebarBaseData;
-    const userIds = departmentUserMap.get(effectiveDepartmentFilter) ?? [];
+    if (effectiveDepartmentFilter === "All" || !effectiveDepartmentMatchNames) {
+      return sidebarBaseData;
+    }
+    const userIds = collectUserIdsForDepartments(
+      departmentUserMap,
+      effectiveDepartmentMatchNames
+    );
     return sidebarBaseData.filter((d) => userIds.includes(d.AssigneeId));
-  }, [sidebarBaseData, effectiveDepartmentFilter, departmentUserMap]);
+  }, [
+    sidebarBaseData,
+    effectiveDepartmentFilter,
+    effectiveDepartmentMatchNames,
+    departmentUserMap,
+  ]);
 
   // ── Data fetchers ─────────────────────────────────────────────────────────
 
@@ -1064,7 +1152,11 @@ function KanbanPage() {
     setCurrentDepartmentFilter(department);
     let assigneeId = currentAssigneeFilter;
     if (department !== "All" && assigneeId !== "All") {
-      const userIds = departmentUserMap.get(department) ?? [];
+      const matchNames =
+        relevantDepartmentNodes.length > 0
+          ? getSelfAndDescendantNames(relevantDepartmentNodes, department)
+          : new Set([department]);
+      const userIds = collectUserIdsForDepartments(departmentUserMap, matchNames);
       if (!userIds.includes(assigneeId)) {
         assigneeId = "All";
         setCurrentAssigneeFilter("All");
@@ -1103,7 +1195,11 @@ function KanbanPage() {
     if (!allData || allData.length === 0) return;
     let filtered = allData;
     if (department !== "All") {
-      const deptUserIds = departmentUserMap.get(department) ?? [];
+      const matchNames =
+        relevantDepartmentNodes.length > 0
+          ? getSelfAndDescendantNames(relevantDepartmentNodes, department)
+          : new Set([department]);
+      const deptUserIds = collectUserIdsForDepartments(departmentUserMap, matchNames);
       filtered = filtered.filter((item) => deptUserIds.includes(item.AssigneeId));
     }
     if (filter !== "All" && filter !== "") {
@@ -1268,8 +1364,19 @@ function KanbanPage() {
   const typeItems = ["All", ...uniqueTypes];
 
   const uniqueAssignees = useMemo(
-    () => buildUniqueAssignees(scopeUserDirectory, sidebarBaseData, effectiveDepartmentFilter),
-    [scopeUserDirectory, sidebarBaseData, effectiveDepartmentFilter]
+    () =>
+      buildUniqueAssignees(
+        scopeUserDirectory,
+        sidebarBaseData,
+        effectiveDepartmentFilter,
+        effectiveDepartmentMatchNames
+      ),
+    [
+      scopeUserDirectory,
+      sidebarBaseData,
+      effectiveDepartmentFilter,
+      effectiveDepartmentMatchNames,
+    ]
   );
 
   const personStats = useMemo(() => buildPersonStats(filteredData), [filteredData]);
@@ -1463,15 +1570,15 @@ function KanbanPage() {
                     </div>
                   </div>
 
-                  {/* DEPARTMAN */}
-                  {departmentItems.length > 0 && (
+                  {/* DEPARTMAN (üst–alt ağaç) */}
+                  {showDepartmentAll && (
                     <div>
                       <div className="px-2 mb-1.5 flex items-center justify-between">
                         <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1.5">
                           <Building2 className="w-3 h-3" />
                           Departman
                         </p>
-                        {showDepartmentAll && effectiveDepartmentFilter !== "All" && (
+                        {effectiveDepartmentFilter !== "All" && (
                           <button
                             type="button"
                             onClick={() => handleDepartmentFilter("All")}
@@ -1482,56 +1589,87 @@ function KanbanPage() {
                           </button>
                         )}
                       </div>
-                      <div className="space-y-0.5">
-                        {showDepartmentAll && (
-                          <button
-                            type="button"
-                            onClick={() => handleDepartmentFilter("All")}
+                      <div
+                        className="max-h-64 space-y-0.5 overflow-y-auto pr-0.5"
+                        role="listbox"
+                        aria-label="Departman ağacı"
+                      >
+                        <button
+                          type="button"
+                          role="option"
+                          aria-selected={effectiveDepartmentFilter === "All"}
+                          onClick={() => handleDepartmentFilter("All")}
+                          className={cn(
+                            "flex w-full items-center gap-2 rounded-xl px-3 py-1.5 text-left text-sm transition-colors",
+                            effectiveDepartmentFilter === "All"
+                              ? kanbanActiveFilterClass
+                              : "text-slate-600 hover:bg-slate-50"
+                          )}
+                        >
+                          <span className="h-2 w-2 shrink-0 rounded-full bg-slate-300" />
+                          <span className="flex-1 truncate">Tümü</span>
+                          <span
                             className={cn(
-                              "w-full flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm transition-colors text-left",
+                              "min-w-[20px] shrink-0 rounded-full px-1.5 py-0.5 text-center text-[10px] font-semibold tabular-nums",
                               effectiveDepartmentFilter === "All"
-                                ? kanbanActiveFilterClass
-                                : "text-slate-600 hover:bg-slate-50"
+                                ? kanbanActiveCountClass
+                                : kanbanIdleCountClass
                             )}
                           >
-                            <span className="w-2 h-2 rounded-full shrink-0 bg-slate-300" />
-                            <span className="flex-1 truncate">Tümü</span>
-                            <span className={cn(
-                              "text-[10px] font-semibold tabular-nums px-1.5 py-0.5 rounded-full min-w-[20px] text-center shrink-0",
-                              effectiveDepartmentFilter === "All" ? kanbanActiveCountClass : kanbanIdleCountClass
-                            )}>
-                              {sidebarBaseData.length}
-                            </span>
-                          </button>
-                        )}
-                        {departmentItems.map((dept) => {
-                          const isActive = effectiveDepartmentFilter === dept;
-                          const deptUserIds = departmentUserMap.get(dept) ?? [];
-                          const deptCount = sidebarBaseData.filter((d) => deptUserIds.includes(d.AssigneeId)).length;
+                            {sidebarBaseData.length}
+                          </span>
+                        </button>
+
+                        {departmentTreeItems.map((item) => {
+                          const isActive = effectiveDepartmentFilter === item.name;
                           return (
                             <button
-                              key={dept}
+                              key={item.id}
                               type="button"
-                              onClick={() => handleDepartmentFilter(dept)}
+                              role="option"
+                              aria-selected={isActive}
+                              title={
+                                item.hasChildren
+                                  ? `${item.name} (alt departmanlar dahil)`
+                                  : item.name
+                              }
+                              onClick={() => handleDepartmentFilter(item.name)}
                               className={cn(
-                                "w-full flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm transition-colors text-left",
+                                "flex w-full items-center gap-2 rounded-xl py-1.5 pr-3 text-left text-sm transition-colors",
                                 isActive
                                   ? kanbanActiveFilterClass
                                   : "text-slate-600 hover:bg-slate-50"
                               )}
+                              style={{ paddingLeft: `${12 + item.depth * 14}px` }}
                             >
-                              {isActive && (
+                              {isActive ? (
                                 <span
                                   className="h-1.5 w-1.5 shrink-0 rounded-full"
                                   style={{ backgroundColor: KANBAN_BRAND.primary }}
                                 />
+                              ) : (
+                                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-transparent" />
                               )}
-                              <span className={cn("flex-1 truncate", !isActive && "pl-3.5")}>{dept}</span>
-                              <span className={cn(
-                                "text-[10px] font-semibold tabular-nums px-1.5 py-0.5 rounded-full min-w-[20px] text-center shrink-0",
-                                isActive ? kanbanActiveCountClass : kanbanIdleCountClass
-                              )}>
-                                {deptCount}
+                              <span className="flex min-w-0 flex-1 items-center gap-1 truncate">
+                                {item.depth > 0 && (
+                                  <span className="shrink-0 text-slate-300" aria-hidden>
+                                    └
+                                  </span>
+                                )}
+                                <span className="truncate">{item.name}</span>
+                                {item.hasChildren && (
+                                  <span className="shrink-0 text-[9px] font-medium text-slate-400">
+                                    +alt
+                                  </span>
+                                )}
+                              </span>
+                              <span
+                                className={cn(
+                                  "min-w-[20px] shrink-0 rounded-full px-1.5 py-0.5 text-center text-[10px] font-semibold tabular-nums",
+                                  isActive ? kanbanActiveCountClass : kanbanIdleCountClass
+                                )}
+                              >
+                                {item.count}
                               </span>
                             </button>
                           );
