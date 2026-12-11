@@ -5,6 +5,7 @@ import DashboardNavbar from "examples/Navbars/DashboardNavbar";
 import { KANBAN_COLUMNS, TYPE_OPTIONS, STATUS_OPTIONS, PRIORITY_OPTIONS, getStatusLabel } from "./types/kanban.types";
 import KanbanBoard from "./components/KanbanBoard";
 import AllProjectsBoard from "./components/AllProjectsBoard";
+import KanbanBoardShell from "./components/KanbanBoardShell";
 import ProjectFilterDialog from "./components/ProjectFilterDialog";
 import PeopleStatsView from "./components/PeopleStatsView";
 // import KanbanCalendarView from "./components/KanbanCalendarView"; // takvim görünümü devre dışı
@@ -500,7 +501,6 @@ function KanbanPage() {
   const [hasPerm, setHasPerm] = useState(false);
   const [isManager, setIsManager] = useState(false);
   const [permissionsReady, setPermissionsReady] = useState(false);
-  const [assigneesExpanded, setAssigneesExpanded] = useState(false);
   const [teamScopeStats, setTeamScopeStats] = useState<Record<number, TeamScopeStats>>({});
   const [viewMode, setViewMode] = useState<"kanban" | "list" | "people">("kanban");
   const assigneeDataRef = useRef<UserAppDtoWithoutPhoto[]>([]);
@@ -512,28 +512,7 @@ function KanbanPage() {
   const [currentDueDateFilter, setCurrentDueDateFilter] = useState<"All" | "overdue" | "today" | "thisWeek" | "noDueDate">("All");
   const [isMobile, setIsMobile] = useState(false);
 
-  // ── Assignee search in sidebar ────────────────────────────────────────────
-  const [assigneeSearch, setAssigneeSearch] = useState<string>("");
-
-  // ── Board area height ─────────────────────────────────────────────────────
-  const boardAreaRef = useRef<HTMLDivElement>(null);
-  const [boardAreaHeight, setBoardAreaHeight] = useState<number>(0);
-
-  useEffect(() => {
-    const updateHeight = () => {
-      if (!boardAreaRef.current) return;
-      const top = boardAreaRef.current.getBoundingClientRect().top;
-      setBoardAreaHeight(Math.floor(window.innerHeight - top));
-    };
-    const raf = requestAnimationFrame(updateHeight);
-    window.addEventListener("resize", updateHeight);
-    return () => {
-      cancelAnimationFrame(raf);
-      window.removeEventListener("resize", updateHeight);
-    };
-  }, []);
-
-  // ── Mobile sidebar state ──────────────────────────────────────────────────
+  // ── Mobile filters drawer ─────────────────────────────────────────────────
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   // ── Stats dialog state ────────────────────────────────────────────────────
@@ -729,10 +708,10 @@ function KanbanPage() {
 
   const departmentTreeItems = useMemo((): DepartmentTreeListItem[] => {
     if (relevantDepartmentNodes.length === 0) {
-      return departmentItems.map((name) => ({
+      return departmentItems.map((name): DepartmentTreeListItem => ({
         id: `orphan:${name}`,
         name,
-        parentId: null,
+        parentId: null as string | null,
         depth: 0,
         hasChildren: false,
         count: (departmentUserMap.get(name) ?? []).filter((id) =>
@@ -1311,10 +1290,6 @@ function KanbanPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [permissionsReady, boardReady, isAdminUser, isManager, hasPerm, ekibimTeamDepth]);
 
-  useEffect(() => {
-    setAssigneesExpanded(false);
-  }, [selectedRadio, effectiveDepartmentFilter]);
-
   // ── Open task dialog from /board/.../card/:cardId (or ?cardId=) deep-links ─
 
   useEffect(() => {
@@ -1403,910 +1378,117 @@ function KanbanPage() {
 
   // ─── Render ────────────────────────────────────────────────────────────────
 
+  const projectLabel =
+    currentProjectFilter === "All"
+      ? "Tüm Projeler"
+      : currentProjectFilter === "__no_project__"
+        ? "Genel"
+        : selectedTicketProject
+          ? getProjectLabel(selectedTicketProject)
+          : "Proje Seçili";
+
+  const typeCounts = Object.fromEntries(
+    typeItems.map((type) => [
+      type,
+      type === "All"
+        ? sidebarBaseData.length
+        : sidebarBaseData.filter((d) => d.Type === type).length,
+    ])
+  );
+
+  const showDepthControl =
+    selectedRadio === 2 && (isManager || isAdminUser || hasPerm);
+
+  const groupingLabel =
+    viewContext === "all-projects" && currentProjectFilter === "All"
+      ? "Proje"
+      : "Durum";
+
   return (
     <DashboardLayout>
       <DashboardNavbar />
 
-      <div
-        className="overflow-hidden rounded-2xl border border-slate-200/70 bg-gradient-to-br from-slate-50 via-white to-slate-100/80 shadow-sm shadow-slate-200/50"
-        style={{ height: "calc(100vh - 156px)" }}
+      <KanbanBoardShell
+        projectLabel={projectLabel}
+        taskCount={stats.toplam}
+        donePercent={stats.donePercent}
+        overdueCount={stats.overdueCount}
+        overdueActive={currentDueDateFilter === "overdue"}
+        onOpenProjectFilter={() => setProjectFilterOpen(true)}
+        onToggleOverdue={() =>
+          handleDueDateFilter(currentDueDateFilter === "overdue" ? "All" : "overdue")
+        }
+        viewMode={viewMode}
+        onViewModeChange={setViewMode}
+        onOpenStats={() => setStatsDialogOpen(true)}
+        onAddCard={handleAddCard}
+        radioItems={radioItems}
+        selectedRadio={selectedRadio}
+        onRadioChange={setSelectedRadio}
+        teamScopeStats={teamScopeStats}
+        ekibimTeamUsers={ekibimTeamUsers}
+        showDepthControl={showDepthControl}
+        ekibimTeamDepth={ekibimTeamDepth}
+        onDepthChange={setEkibimTeamDepth}
+        typeItems={typeItems}
+        currentFilter={currentFilter}
+        onTypeFilter={handleFilterChange}
+        typeCounts={typeCounts}
+        departmentTreeItems={departmentTreeItems}
+        departmentFilter={effectiveDepartmentFilter}
+        onDepartmentFilter={handleDepartmentFilter}
+        uniqueAssignees={uniqueAssignees}
+        assigneeFilter={currentAssigneeFilter}
+        onAssigneeFilter={handleAssigneeFilter}
+        priorityFilter={currentPriorityFilter}
+        onPriorityFilter={(next) => {
+          setCurrentPriorityFilter(next);
+          applyFilters(
+            currentFilter,
+            searchTerm,
+            next,
+            currentAssigneeFilter,
+            currentProjectFilter,
+            currentDueDateFilter,
+            effectiveDepartmentFilter
+          );
+        }}
+        groupingLabel={groupingLabel}
+        searchTerm={searchTerm}
+        onSearch={handleSearch}
+        mobileFiltersOpen={sidebarOpen}
+        onMobileFiltersOpenChange={setSidebarOpen}
       >
-
-        {/* ── Kanban board ──────────────────────────────────────────────── */}
-        <div className="flex h-full w-full overflow-hidden">
-
-              {/* ── Mobile backdrop ── */}
-              {sidebarOpen && (
-                <div
-                  className="fixed inset-0 z-40 bg-slate-900/35 backdrop-blur-[2px] lg:hidden"
-                  onClick={() => setSidebarOpen(false)}
-                />
-              )}
-
-              {/* ── Left sidebar (mobile drawer; desktop filters live in top bar) ── */}
-              <aside
-                className={cn(
-                  "flex flex-col border-r border-slate-200/80 bg-white/95 backdrop-blur-md transition-transform duration-300 ease-in-out",
-                  "fixed inset-y-0 left-0 z-50 w-72 shadow-xl shadow-slate-300/40 lg:hidden",
-                  sidebarOpen ? "translate-x-0" : "-translate-x-full"
-                )}
-                style={{ height: "100%" }}
-              >
-                <div className="border-b border-slate-100 px-3 py-3">
-                  <div className="flex items-center gap-2.5">
-                    <div
-                      className="flex h-8 w-8 items-center justify-center rounded-lg text-white shadow-sm"
-                      style={{ backgroundColor: KANBAN_BRAND.primary, boxShadow: `0 4px 12px ${KANBAN_BRAND.ring}` }}
-                    >
-                      <LayoutGrid className="h-3.5 w-3.5" aria-hidden />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold tracking-tight text-slate-800">Kanban</p>
-                      <p className="truncate text-[11px] text-slate-400">Görev ve ekip panosu</p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Filter sections */}
-                <div className="mt-1 flex-1 space-y-5 overflow-y-auto px-2.5 pb-4 pt-3">
-
-                  {/* ARAMA */}
-                  <div className="relative">
-                    <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-                    <input
-                      type="text"
-                      placeholder="Görev ara..."
-                      value={searchTerm}
-                      onChange={(e) => handleSearch(e.target.value)}
-                      aria-label="Görevlerde ara"
-                      className="h-9 w-full rounded-xl border border-slate-200 bg-slate-50/80 pl-9 pr-8 text-xs text-slate-700 placeholder:text-slate-400 transition-all focus:border-[rgba(62,93,143,0.45)] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[rgba(62,93,143,0.15)]"
-                    />
-                    {searchTerm && (
-                      <button
-                        type="button"
-                        onClick={() => handleSearch("")}
-                        aria-label="Aramayı temizle"
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 transition-colors hover:text-slate-600"
-                      >
-                        <X className="h-3 w-3" />
-                      </button>
-                    )}
-                  </div>
-
-                  {/* EKİPLER */}
-                  <div>
-                      <p className="mb-1.5 flex items-center gap-1.5 px-2 text-[10px] font-bold uppercase tracking-widest text-slate-400">
-                        <Users className="h-3 w-3" />
-                        Ekipler
-                      </p>
-                      <div className="space-y-0.5">
-                        {radioItems.map(({ value, label }) => {
-                          const scope = teamScopeStats[value];
-                          const peopleCount =
-                            value === 2 && !scope
-                              ? ekibimTeamUsers.filter((u) => u.id).length
-                              : scope?.people;
-                          const isActive = selectedRadio === value;
-                          return (
-                            <button
-                              key={value}
-                              type="button"
-                              onClick={() => setSelectedRadio(value)}
-                              className={cn(
-                                "flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm transition-colors",
-                                isActive ? kanbanActiveFilterClass : kanbanIdleFilterClass
-                              )}
-                              aria-label={
-                                peopleCount != null
-                                  ? `${label}, ${peopleCount} kişinin görevi`
-                                  : label
-                              }
-                            >
-                              {isActive && (
-                                <span
-                                  className="h-1.5 w-1.5 shrink-0 rounded-full"
-                                  style={{ backgroundColor: KANBAN_BRAND.primary }}
-                                />
-                              )}
-                              <span className="flex-1 truncate">{label}</span>
-                              {peopleCount != null && (
-                                <span
-                                  className={cn(
-                                    "shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums min-w-[20px] text-center",
-                                    isActive ? kanbanActiveCountClass : kanbanIdleCountClass
-                                  )}
-                                  title={
-                                    scope
-                                      ? `${scope.people} kişinin görevi · ${scope.tasks} görev`
-                                      : `${peopleCount} ekip üyesi`
-                                  }
-                                >
-                                  {peopleCount}
-                                </span>
-                              )}
-                            </button>
-                          );
-                        })}
-                      </div>
-
-                      {selectedRadio === 2 && (isManager || isAdminUser || hasPerm) && (
-                        <div
-                          className="mt-1.5 flex items-center gap-1 rounded-xl bg-slate-100/80 p-1"
-                          role="group"
-                          aria-label="Ekibim seviye derinliği"
-                        >
-                          {([1, 2] as const).map((depth) => {
-                            const isActive = ekibimTeamDepth === depth;
-                            return (
-                              <button
-                                key={depth}
-                                type="button"
-                                onClick={() => setEkibimTeamDepth(depth)}
-                                className={cn(
-                                  "flex-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold transition-colors",
-                                  isActive
-                                    ? "bg-white text-[#3e5d8f] shadow-sm"
-                                    : "text-slate-500 hover:text-slate-700"
-                                )}
-                                aria-pressed={isActive}
-                                title={
-                                  depth === 1
-                                    ? "Organizasyon şemasındaki doğrudan bağlılar"
-                                    : "Doğrudan bağlılar + bir seviye daha"
-                                }
-                              >
-                                {depth === 1 ? "Direkt" : "2. Seviye"}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      )}
-                  </div>
-
-                  {/* TÜR */}
-                  <div>
-                    <p className="px-2 mb-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1.5">
-                      <Tag className="w-3 h-3" />
-                      Tür
-                    </p>
-                    <div className="space-y-0.5">
-                      {typeItems.map((type) => {
-                        const color = TYPE_COLORS[type];
-                        const isActive = currentFilter === type;
-                        const typeCount = type === "All"
-                          ? sidebarBaseData.length
-                          : sidebarBaseData.filter((d) => d.Type === type).length;
-                        return (
-                          <button
-                            key={type}
-                            type="button"
-                            onClick={() => handleFilterChange(type)}
-                            className={cn(
-                              "w-full flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm transition-colors text-left",
-                              isActive
-                                ? kanbanActiveFilterClass
-                                : "text-slate-600 hover:bg-slate-50"
-                            )}
-                          >
-                            {type !== "All" ? (
-                              <span
-                                className="w-2 h-2 rounded-full shrink-0"
-                                style={{ backgroundColor: color ?? "#94a3b8" }}
-                              />
-                            ) : (
-                              <span className="w-2 h-2 rounded-full shrink-0 bg-slate-300" />
-                            )}
-                            <span className="flex-1 truncate">{type === "All" ? "Tümü" : type}</span>
-                            <span className={cn(
-                              "text-[10px] font-semibold tabular-nums px-1.5 py-0.5 rounded-full min-w-[20px] text-center shrink-0",
-                              isActive ? kanbanActiveCountClass : kanbanIdleCountClass
-                            )}>
-                              {typeCount}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* DEPARTMAN (üst–alt ağaç) */}
-                  {showDepartmentAll && (
-                    <div>
-                      <div className="px-2 mb-1.5 flex items-center justify-between">
-                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1.5">
-                          <Building2 className="w-3 h-3" />
-                          Departman
-                        </p>
-                        {effectiveDepartmentFilter !== "All" && (
-                          <button
-                            type="button"
-                            onClick={() => handleDepartmentFilter("All")}
-                            className="text-[10px] text-[#3e5d8f] hover:text-[#324d7a] font-semibold transition-colors"
-                            aria-label="Departman filtresini temizle"
-                          >
-                            Temizle
-                          </button>
-                        )}
-                      </div>
-                      <div
-                        className="max-h-64 space-y-0.5 overflow-y-auto pr-0.5"
-                        role="listbox"
-                        aria-label="Departman ağacı"
-                      >
-                        <button
-                          type="button"
-                          role="option"
-                          aria-selected={effectiveDepartmentFilter === "All"}
-                          onClick={() => handleDepartmentFilter("All")}
-                          className={cn(
-                            "flex w-full items-center gap-2 rounded-xl px-3 py-1.5 text-left text-sm transition-colors",
-                            effectiveDepartmentFilter === "All"
-                              ? kanbanActiveFilterClass
-                              : "text-slate-600 hover:bg-slate-50"
-                          )}
-                        >
-                          <span className="h-2 w-2 shrink-0 rounded-full bg-slate-300" />
-                          <span className="flex-1 truncate">Tümü</span>
-                          <span
-                            className={cn(
-                              "min-w-[20px] shrink-0 rounded-full px-1.5 py-0.5 text-center text-[10px] font-semibold tabular-nums",
-                              effectiveDepartmentFilter === "All"
-                                ? kanbanActiveCountClass
-                                : kanbanIdleCountClass
-                            )}
-                          >
-                            {sidebarBaseData.length}
-                          </span>
-                        </button>
-
-                        {departmentTreeItems.map((item) => {
-                          const isActive = effectiveDepartmentFilter === item.name;
-                          return (
-                            <button
-                              key={item.id}
-                              type="button"
-                              role="option"
-                              aria-selected={isActive}
-                              title={
-                                item.hasChildren
-                                  ? `${item.name} (alt departmanlar dahil)`
-                                  : item.name
-                              }
-                              onClick={() => handleDepartmentFilter(item.name)}
-                              className={cn(
-                                "flex w-full items-center gap-2 rounded-xl py-1.5 pr-3 text-left text-sm transition-colors",
-                                isActive
-                                  ? kanbanActiveFilterClass
-                                  : "text-slate-600 hover:bg-slate-50"
-                              )}
-                              style={{ paddingLeft: `${12 + item.depth * 14}px` }}
-                            >
-                              {isActive ? (
-                                <span
-                                  className="h-1.5 w-1.5 shrink-0 rounded-full"
-                                  style={{ backgroundColor: KANBAN_BRAND.primary }}
-                                />
-                              ) : (
-                                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-transparent" />
-                              )}
-                              <span className="flex min-w-0 flex-1 items-center gap-1 truncate">
-                                {item.depth > 0 && (
-                                  <span className="shrink-0 text-slate-300" aria-hidden>
-                                    └
-                                  </span>
-                                )}
-                                <span className="truncate">{item.name}</span>
-                                {item.hasChildren && (
-                                  <span className="shrink-0 text-[9px] font-medium text-slate-400">
-                                    +alt
-                                  </span>
-                                )}
-                              </span>
-                              <span
-                                className={cn(
-                                  "min-w-[20px] shrink-0 rounded-full px-1.5 py-0.5 text-center text-[10px] font-semibold tabular-nums",
-                                  isActive ? kanbanActiveCountClass : kanbanIdleCountClass
-                                )}
-                              >
-                                {item.count}
-                              </span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* ATANAN KİŞİ */}
-                  {uniqueAssignees.length > 0 && (
-                    <div>
-                      <div className="px-2 mb-2 flex items-center justify-between">
-                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1.5">
-                          <User className="w-3 h-3" />
-                          Atanan
-                        </p>
-                        {currentAssigneeFilter !== "All" && (
-                          <button
-                            type="button"
-                            onClick={() => handleAssigneeFilter("All")}
-                            className="text-[10px] text-[#3e5d8f] hover:text-[#324d7a] font-semibold transition-colors"
-                            aria-label="Atanan filtresini temizle"
-                          >
-                            Temizle
-                          </button>
-                        )}
-                      </div>
-
-                      <div className="relative mx-1 mb-2">
-                        <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3 h-3 text-slate-400 pointer-events-none" />
-                        <input
-                          type="text"
-                          placeholder="Kişi ara..."
-                          value={assigneeSearch}
-                          onChange={(e) => setAssigneeSearch(e.target.value)}
-                          className="w-full h-7 pl-7 pr-6 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-700 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[rgba(62,93,143,0.15)] focus:border-[rgba(62,93,143,0.45)] transition-all"
-                        />
-                        {assigneeSearch && (
-                          <button
-                            type="button"
-                            onClick={() => setAssigneeSearch("")}
-                            className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors"
-                            aria-label="Aramayı temizle"
-                          >
-                            <X className="w-3 h-3" />
-                          </button>
-                        )}
-                      </div>
-
-                      <div className="space-y-0.5">
-                        <button
-                          type="button"
-                          onClick={() => handleAssigneeFilter("All")}
-                          className={cn(
-                            "w-full flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm transition-colors text-left",
-                            currentAssigneeFilter === "All"
-                              ? kanbanActiveFilterClass
-                              : "text-slate-600 hover:bg-slate-50"
-                          )}
-                        >
-                          <span className="w-5 h-5 rounded-full bg-slate-200 text-slate-500 text-[9px] font-bold flex items-center justify-center shrink-0">
-                            ∗
-                          </span>
-                          <span className="flex-1 truncate">Tümü</span>
-                          <span className={cn(
-                            "text-[10px] font-semibold tabular-nums px-1.5 py-0.5 rounded-full min-w-[20px] text-center shrink-0",
-                            currentAssigneeFilter === "All" ? kanbanActiveCountClass : kanbanIdleCountClass
-                          )}>
-                            {departmentFilteredBaseData.length}
-                          </span>
-                        </button>
-
-                        {(() => {
-                          const filtered = uniqueAssignees.filter(({ name }) =>
-                            !assigneeSearch || name.toLowerCase().includes(assigneeSearch.toLowerCase())
-                          );
-                          const collapsedLimit = 8;
-                          const visible =
-                            assigneeSearch || assigneesExpanded
-                              ? filtered
-                              : filtered.slice(0, collapsedLimit);
-                          const hiddenCount =
-                            !assigneeSearch && !assigneesExpanded
-                              ? Math.max(0, filtered.length - collapsedLimit)
-                              : 0;
-
-                          return (
-                            <>
-                              {visible.map(({ id, name }) => {
-                                const isActive = currentAssigneeFilter === id;
-                                const initials = name.split(" ").slice(0, 2).map((w) => w[0]?.toUpperCase() ?? "").join("");
-                                const aCount = departmentFilteredBaseData.filter((d) => d.AssigneeId === id).length;
-                                return (
-                                  <button
-                                    key={id}
-                                    type="button"
-                                    onClick={() => handleAssigneeFilter(id)}
-                                    className={cn(
-                                      "w-full flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm transition-colors text-left",
-                                      isActive
-                                        ? kanbanActiveFilterClass
-                                        : "text-slate-600 hover:bg-slate-50"
-                                    )}
-                                  >
-                                    <span className={cn(
-                                      "w-5 h-5 rounded-full text-[9px] font-bold flex items-center justify-center shrink-0 ring-1 ring-white",
-                                      isActive ? "bg-[rgba(62,93,143,0.18)] text-[#3e5d8f]" : "bg-slate-200 text-slate-600"
-                                    )}>
-                                      {initials || "?"}
-                                    </span>
-                                    <span className="flex-1 truncate text-xs">{name}</span>
-                                    <span className={cn(
-                                      "text-[10px] font-semibold tabular-nums px-1.5 py-0.5 rounded-full min-w-[20px] text-center shrink-0",
-                                      isActive ? kanbanActiveCountClass : kanbanIdleCountClass
-                                    )}>
-                                      {aCount}
-                                    </span>
-                                  </button>
-                                );
-                              })}
-
-                              {hiddenCount > 0 && (
-                                <button
-                                  type="button"
-                                  onClick={() => setAssigneesExpanded(true)}
-                                  className="w-full px-3 pt-1 pb-0.5 flex items-center gap-1.5 text-left hover:bg-slate-50 rounded-lg transition-colors"
-                                  aria-label={`Kalan ${hiddenCount} ekip üyesini göster`}
-                                >
-                                  <div className="flex -space-x-1.5 shrink-0">
-                                    {filtered.slice(collapsedLimit, collapsedLimit + 3).map(({ id, name }) => {
-                                      const ini = name.split(" ").slice(0, 2).map((w) => w[0]?.toUpperCase() ?? "").join("");
-                                      return (
-                                        <span
-                                          key={id}
-                                          className="w-5 h-5 rounded-full bg-slate-200 text-slate-600 text-[8px] font-bold flex items-center justify-center ring-1 ring-white shrink-0"
-                                        >
-                                          {ini || "?"}
-                                        </span>
-                                      );
-                                    })}
-                                  </div>
-                                  <span className="text-[11px] text-[#3e5d8f] font-semibold">
-                                    +{hiddenCount} kişi daha
-                                  </span>
-                                </button>
-                              )}
-
-                              {assigneesExpanded && !assigneeSearch && filtered.length > collapsedLimit && (
-                                <button
-                                  type="button"
-                                  onClick={() => setAssigneesExpanded(false)}
-                                  className="w-full px-3 py-1 text-[11px] text-slate-500 hover:text-slate-700 text-left"
-                                >
-                                  Daha az göster
-                                </button>
-                              )}
-
-                              {assigneeSearch && filtered.length === 0 && (
-                                <p className="px-3 py-2.5 text-xs text-slate-400 text-center">
-                                  Kişi bulunamadı
-                                </p>
-                              )}
-                            </>
-                          );
-                        })()}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* SON TARİH */}
-                  <div>
-                    <div className="px-2 mb-1.5 flex items-center justify-between">
-                      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1.5">
-                        <CalendarClock className="w-3 h-3" />
-                        Son Tarih
-                      </p>
-                      {currentDueDateFilter !== "All" && (
-                        <button
-                          type="button"
-                          onClick={() => handleDueDateFilter("All")}
-                          className="text-[10px] text-[#3e5d8f] hover:text-[#324d7a] font-semibold transition-colors"
-                          aria-label="Tarih filtresini temizle"
-                        >
-                          Temizle
-                        </button>
-                      )}
-                    </div>
-                    <div className="space-y-0.5">
-                      {([
-                        { key: "All",       label: "Tümü",          icon: null,          count: sidebarBaseData.length },
-                        { key: "overdue",   label: "Gecikmiş",      icon: "red",         count: sidebarBaseData.filter((d) => isOverdue(d)).length },
-                        { key: "today",     label: "Bugün",         icon: "orange",      count: sidebarBaseData.filter((d) => isDueToday(d)).length },
-                        { key: "thisWeek",  label: "Bu Hafta",      icon: "amber",       count: sidebarBaseData.filter((d) => isDueThisWeek(d)).length },
-                        { key: "noDueDate", label: "Tarihsiz",      icon: "slate",       count: sidebarBaseData.filter((d) => !d.dueDate).length },
-                      ] as const).map(({ key, label, icon, count }) => {
-                        const isActive = currentDueDateFilter === key;
-                        const dotColor = icon === "red" ? "bg-red-400" : icon === "orange" ? "bg-orange-400" : icon === "amber" ? "bg-amber-400" : "bg-slate-300";
-                        return (
-                          <button
-                            key={key}
-                            type="button"
-                            onClick={() => handleDueDateFilter(key as typeof currentDueDateFilter)}
-                            className={cn(
-                              "w-full flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm transition-colors text-left",
-                              isActive ? kanbanActiveFilterClass : "text-slate-600 hover:bg-slate-50"
-                            )}
-                          >
-                            <span className={cn("w-2 h-2 rounded-full shrink-0", dotColor)} />
-                            <span className="flex-1 truncate">{label}</span>
-                            <span className={cn(
-                              "text-[10px] font-semibold tabular-nums px-1.5 py-0.5 rounded-full min-w-[20px] text-center shrink-0",
-                              isActive ? kanbanActiveCountClass : kanbanIdleCountClass
-                            )}>
-                              {count}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                </div>
-              </aside>
-
-              {/* ── Main content ── */}
-              <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-gradient-to-b from-slate-50/90 to-slate-100/60">
-
-                {/* Top header bar */}
-                <div className="sticky top-0 z-10 flex shrink-0 items-center justify-between gap-3 border-b border-slate-200/80 bg-white/90 px-4 py-3 shadow-sm shadow-slate-200/30 backdrop-blur-md">
-
-                  {/* Mobile: filter toggle */}
-                  <button
-                    type="button"
-                    onClick={() => setSidebarOpen(true)}
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-slate-600 transition-colors hover:bg-slate-50 lg:hidden"
-                    aria-label="Filtreleri göster"
-                  >
-                    <SlidersHorizontal className="h-4 w-4" />
-                  </button>
-
-                  {/* Project chip + stats */}
-                  <div className="flex items-center gap-3 sm:gap-5 overflow-x-auto scrollbar-none">
-
-                    {/* Proje Filtre chip — dialog trigger */}
-                    <button
-                      type="button"
-                      onClick={() => setProjectFilterOpen(true)}
-                      tabIndex={0}
-                      onKeyDown={(e) => e.key === "Enter" && setProjectFilterOpen(true)}
-                      aria-label="Proje filtrele"
-                      className="shrink-0 flex items-center gap-1.5 rounded-lg border border-[rgba(62,93,143,0.22)] bg-[rgba(62,93,143,0.08)] px-2.5 py-1 text-xs font-semibold text-[#3e5d8f] transition hover:bg-[rgba(62,93,143,0.14)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(62,93,143,0.25)]"
-                    >
-                      <Folder className="w-3 h-3" aria-hidden />
-                      <span className="max-w-[160px] truncate">
-                        {currentProjectFilter === "All"
-                          ? "Tüm Projeler"
-                          : currentProjectFilter === "__no_project__"
-                            ? "Genel"
-                            : selectedTicketProject
-                              ? getProjectLabel(selectedTicketProject)
-                              : "Proje Seçili"}
-                      </span>
-                      <span className="text-[10px] font-bold tabular-nums text-[#6b86b0]">
-                        · {filteredData.length}
-                      </span>
-                      <ChevronDown className="w-3 h-3 text-[#6b86b0] shrink-0" aria-hidden />
-                    </button>
-
-                    <span className="hidden sm:block w-px h-6 bg-slate-200 shrink-0" />
-
-                    {/* ── Mini stat chips ── */}
-                    <div className="hidden sm:flex items-center gap-2">
-                      <span className="flex flex-col items-center min-w-[36px]">
-                        <span className="text-base font-extrabold leading-none tabular-nums text-slate-700">{stats.toplam}</span>
-                        <span className="text-[10px] text-slate-400 mt-0.5">Toplam</span>
-                      </span>
-                      <span className="w-px h-6 bg-slate-100" />
-                      <span className="flex flex-col items-center min-w-[36px]">
-                        <span className="text-base font-extrabold leading-none tabular-nums text-emerald-600">{stats.donePercent}<span className="text-[10px] font-semibold text-slate-400">%</span></span>
-                        <span className="text-[10px] text-slate-400 mt-0.5">Tamam</span>
-                      </span>
-                    </div>
-
-                    {/* ── Stats dialog trigger ── */}
-                    <button
-                      type="button"
-                      onClick={() => setStatsDialogOpen(true)}
-                      aria-label="İstatistikleri göster"
-                      className="relative flex items-center gap-1.5 h-8 px-3 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:border-[rgba(62,93,143,0.35)] hover:text-[#3e5d8f] transition-all text-xs font-semibold shadow-sm"
-                    >
-                      <BarChart2 className="w-3.5 h-3.5" />
-                      <span className="hidden sm:inline">İstatistikler</span>
-                      {(stats.overdueCount > 0 || stats.criticalCount > 0) && (
-                        <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-red-500 animate-pulse ring-2 ring-white" />
-                      )}
-                    </button>
-
-                    {stats.overdueCount > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => handleDueDateFilter(currentDueDateFilter === "overdue" ? "All" : "overdue")}
-                        className={cn(
-                          "hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-semibold shrink-0 transition-colors",
-                          currentDueDateFilter === "overdue"
-                            ? "bg-red-600 border-red-600 text-white"
-                            : "bg-red-50 border-red-100 text-red-600 hover:bg-red-100"
-                        )}
-                        aria-label="Gecikmiş görevleri filtrele"
-                      >
-                        <Clock className="w-3 h-3" />
-                        {stats.overdueCount} Gecikmiş
-                      </button>
-                    )}
-                  </div>
-
-                  {/* View toggle + Add */}
-                  <div className="flex items-center gap-2 shrink-0 ml-auto">
-
-                    <div className="flex items-center overflow-hidden rounded-xl border border-slate-200 bg-slate-50/80 p-0.5 text-xs">
-                      <button
-                        type="button"
-                        onClick={() => setViewMode("kanban")}
-                        className={cn(
-                          "flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium transition-all",
-                          viewMode === "kanban"
-                            ? "bg-white text-[#3e5d8f] shadow-sm ring-1 ring-slate-200/80"
-                            : "text-slate-500 hover:text-slate-700"
-                        )}
-                      >
-                        <LayoutGrid className="h-3.5 w-3.5" />
-                        Kanban
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setViewMode("list")}
-                        className={cn(
-                          "flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium transition-all",
-                          viewMode === "list"
-                            ? "bg-white text-[#3e5d8f] shadow-sm ring-1 ring-slate-200/80"
-                            : "text-slate-500 hover:text-slate-700"
-                        )}
-                      >
-                        <List className="h-3.5 w-3.5" />
-                        Liste
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setViewMode("people")}
-                        className={cn(
-                          "flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium transition-all",
-                          viewMode === "people"
-                            ? "bg-white text-[#3e5d8f] shadow-sm ring-1 ring-slate-200/80"
-                            : "text-slate-500 hover:text-slate-700"
-                        )}
-                      >
-                        <Users className="h-3.5 w-3.5" />
-                        Kişiler
-                      </button>
-                      {/* Takvim görünümü şu an devre dışı
-                      <button
-                        type="button"
-                        onClick={() => setViewMode("calendar")}
-                        className={cn(
-                          "flex items-center gap-1.5 px-3 py-1.5 transition-colors font-medium border-l border-slate-200",
-                          viewMode === "calendar"
-                            ? "bg-slate-800 text-white"
-                            : "text-slate-600 hover:bg-slate-50"
-                        )}
-                      >
-                        <CalendarDays className="w-3.5 h-3.5" />
-                        Takvim
-                      </button>
-                      */}
-                    </div>
-
-                    <Button
-                      type="button"
-                      onClick={handleAddCard}
-                      className="h-9 gap-1.5 rounded-xl px-3.5 text-xs text-white shadow-sm transition hover:opacity-95"
-                      style={{
-                        backgroundColor: KANBAN_BRAND.primary,
-                        boxShadow: `0 4px 14px ${KANBAN_BRAND.ring}`,
-                      }}
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                      Görev Ekle
-                    </Button>
-                  </div>
-                </div>
-
-                {/* Desktop filter strip — mock Görev panosu yaklaşımı */}
-                <div className="hidden shrink-0 flex-col gap-2.5 border-b border-slate-200/70 bg-white/80 px-4 py-2.5 lg:flex">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <div
-                      className="flex items-center gap-0.5 rounded-xl bg-slate-100/90 p-0.5"
-                      role="group"
-                      aria-label="Ekip kapsamı"
-                    >
-                      {radioItems.map(({ value, label }) => {
-                        const scope = teamScopeStats[value];
-                        const peopleCount =
-                          value === 2 && !scope
-                            ? ekibimTeamUsers.filter((u) => u.id).length
-                            : scope?.people;
-                        const isActive = selectedRadio === value;
-                        return (
-                          <button
-                            key={value}
-                            type="button"
-                            onClick={() => setSelectedRadio(value)}
-                            className={cn(
-                              "rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors",
-                              isActive
-                                ? "bg-white text-[#3e5d8f] shadow-sm"
-                                : "text-slate-500 hover:text-slate-700"
-                            )}
-                            aria-pressed={isActive}
-                          >
-                            {label}
-                            {peopleCount != null && (
-                              <span className="ml-1.5 tabular-nums text-[10px] opacity-70">
-                                {peopleCount}
-                              </span>
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {selectedRadio === 2 && (isManager || isAdminUser || hasPerm) && (
-                      <div
-                        className="flex items-center gap-0.5 rounded-xl bg-slate-100/90 p-0.5"
-                        role="group"
-                        aria-label="Ekibim seviye derinliği"
-                      >
-                        {([1, 2] as const).map((depth) => {
-                          const isActive = ekibimTeamDepth === depth;
-                          return (
-                            <button
-                              key={depth}
-                              type="button"
-                              onClick={() => setEkibimTeamDepth(depth)}
-                              className={cn(
-                                "rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition-colors",
-                                isActive
-                                  ? "bg-white text-[#3e5d8f] shadow-sm"
-                                  : "text-slate-500 hover:text-slate-700"
-                              )}
-                              aria-pressed={isActive}
-                              title={
-                                depth === 1
-                                  ? "Organizasyon şemasındaki doğrudan bağlılar"
-                                  : "Doğrudan bağlılar + bir seviye daha"
-                              }
-                            >
-                              {depth === 1 ? "Direkt bağlı" : "2. Seviye"}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-
-                    <div className="mx-1 hidden h-5 w-px bg-slate-200 sm:block" />
-
-                    <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Görev türü">
-                      {typeItems.map((type) => {
-                        const isActive = currentFilter === type;
-                        const typeCount =
-                          type === "All"
-                            ? sidebarBaseData.length
-                            : sidebarBaseData.filter((d) => d.Type === type).length;
-                        return (
-                          <button
-                            key={type}
-                            type="button"
-                            onClick={() => handleFilterChange(type)}
-                            className={cn(
-                              "rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
-                              isActive
-                                ? "border-[rgba(62,93,143,0.35)] bg-[rgba(62,93,143,0.1)] text-[#3e5d8f]"
-                                : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-                            )}
-                          >
-                            {type === "All" ? "Tümü" : type}
-                            <span className="ml-1 tabular-nums text-[10px] opacity-70">{typeCount}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    <label className="sr-only" htmlFor="kanban-dept-filter">
-                      Departman
-                    </label>
-                    <select
-                      id="kanban-dept-filter"
-                      className="h-8 max-w-[200px] rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700"
-                      value={effectiveDepartmentFilter}
-                      onChange={(e) => handleDepartmentFilter(e.target.value)}
-                      aria-label="Departman filtresi"
-                    >
-                      <option value="All">Departman: Tümü</option>
-                      {departmentTreeItems.map((item) => (
-                        <option key={item.id} value={item.name}>
-                          {`${"— ".repeat(item.depth)}${item.name}`}
-                        </option>
-                      ))}
-                    </select>
-
-                    <label className="sr-only" htmlFor="kanban-assignee-filter">
-                      Atanan kişi
-                    </label>
-                    <select
-                      id="kanban-assignee-filter"
-                      className="h-8 max-w-[200px] rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700"
-                      value={currentAssigneeFilter}
-                      onChange={(e) => handleAssigneeFilter(e.target.value)}
-                      aria-label="Atanan kişi filtresi"
-                    >
-                      <option value="All">Atanan kişi: Tümü</option>
-                      {uniqueAssignees.map(({ id, name }) => (
-                        <option key={id} value={id}>
-                          {name}
-                        </option>
-                      ))}
-                    </select>
-
-                    <label className="sr-only" htmlFor="kanban-priority-filter">
-                      Öncelik
-                    </label>
-                    <select
-                      id="kanban-priority-filter"
-                      className="h-8 max-w-[180px] rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700"
-                      value={currentPriorityFilter}
-                      onChange={(e) => {
-                        const next = e.target.value;
-                        setCurrentPriorityFilter(next);
-                        applyFilters(
-                          currentFilter,
-                          searchTerm,
-                          next,
-                          currentAssigneeFilter,
-                          currentProjectFilter,
-                          currentDueDateFilter,
-                          effectiveDepartmentFilter
-                        );
-                      }}
-                      aria-label="Öncelik filtresi"
-                    >
-                      <option value="All">Öncelik: Tümü</option>
-                      {PRIORITY_OPTIONS.map((p) => (
-                        <option key={p} value={p}>
-                          {p}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                {/* Board / List area */}
-                <div
-                  ref={boardAreaRef}
-                  className="flex-1 overflow-y-auto p-4 md:p-5"
-                  style={boardAreaHeight > 0 ? { height: boardAreaHeight } : undefined}
-                >
-                  {/* Takvim görünümü şu an devre dışı
-                  {viewMode === "calendar" ? (
-                    <KanbanCalendarView tasks={filteredData} onTaskClick={handleCardClick} />
-                  ) : */ viewMode === "list" ? (
-                    <ListView data={filteredData} showProjectName={viewContext !== "no-project"} onRowClick={handleCardClick} />
-                  ) : viewMode === "people" ? (
-                    <PeopleStatsView stats={personStats} onPersonClick={handlePersonClick} />
-                  ) : viewContext === "all-projects" ? (
-                    filteredData.length === 0 ? (
-                      <p className="text-center text-slate-400 text-sm py-16">Görev bulunamadı</p>
-                    ) : (
-                      <AllProjectsBoard
-                        data={filteredData}
-                        columns={KANBAN_COLUMNS}
-                        isMobile={isMobile}
-                        onCardStatusChange={handleCardStatusChange}
-                        onCardClick={handleCardClick}
-                      />
-                    )
-                  ) : (
-                    <KanbanBoard
-                      data={filteredData}
-                      columns={KANBAN_COLUMNS}
-                      isMobile={isMobile}
-                      onCardStatusChange={handleCardStatusChange}
-                      onCardClick={handleCardClick}
-                    />
-                  )}
-                </div>
-              </div>
-        </div>
-      </div>
+        {viewMode === "list" ? (
+          <ListView
+            data={filteredData}
+            showProjectName={viewContext !== "no-project"}
+            onRowClick={handleCardClick}
+          />
+        ) : viewMode === "people" ? (
+          <PeopleStatsView stats={personStats} onPersonClick={handlePersonClick} />
+        ) : viewContext === "all-projects" ? (
+          filteredData.length === 0 ? (
+            <p className="py-16 text-center text-sm text-slate-400">Görev bulunamadı</p>
+          ) : (
+            <AllProjectsBoard
+              data={filteredData}
+              columns={KANBAN_COLUMNS}
+              isMobile={isMobile}
+              onCardStatusChange={handleCardStatusChange}
+              onCardClick={handleCardClick}
+            />
+          )
+        ) : (
+          <KanbanBoard
+            data={filteredData}
+            columns={KANBAN_COLUMNS}
+            isMobile={isMobile}
+            onCardStatusChange={handleCardStatusChange}
+            onCardClick={handleCardClick}
+          />
+        )}
+      </KanbanBoardShell>
 
       {/* ── Stats Dialog ── */}
       <KanbanStatsDialog

@@ -27,6 +27,13 @@ export const formatDueDate = (value: string | null | undefined): string => {
   return d.toLocaleDateString("tr-TR", { day: "2-digit", month: "short", year: "numeric" });
 };
 
+/** Mock panosu stili: "26 Ara" */
+export const formatDueDateShort = (value: string | null | undefined): string => {
+  const d = parseDueDate(value);
+  if (!d) return "—";
+  return d.toLocaleDateString("tr-TR", { day: "numeric", month: "short" });
+};
+
 export const isOverdue = (task: Pick<KanbanTasksListDtoFixed, "dueDate" | "Status">): boolean => {
   if (!task.dueDate) return false;
   if (task.Status === "Done") return false;
