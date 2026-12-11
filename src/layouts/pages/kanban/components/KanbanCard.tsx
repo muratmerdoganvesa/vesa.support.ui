@@ -84,6 +84,7 @@ const KanbanCard: React.FC<KanbanCardProps> = ({ data }) => {
       : formatDueDateShort(data.dueDate)
     : null;
   const createdAtTiny = formatCreatedAtTiny(data.createdDate);
+  const creatorTiny = (data.creatorName ?? "").trim() || null;
 
   const handleMailClick = (e: React.MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
@@ -114,7 +115,15 @@ const KanbanCard: React.FC<KanbanCardProps> = ({ data }) => {
         <p className="min-w-0 flex-1 text-[13px] font-semibold leading-snug tracking-tight text-slate-900 line-clamp-2">
           {data.Summary}
         </p>
-        <div className="flex shrink-0 flex-col items-end gap-0.5 pt-0.5">
+        <div className="flex max-w-[42%] shrink-0 flex-col items-end gap-0.5 pt-0.5">
+          {creatorTiny && (
+            <span
+              className="max-w-full truncate text-[9px] leading-none tracking-tight text-slate-400"
+              title={`Açan: ${creatorTiny}`}
+            >
+              {creatorTiny}
+            </span>
+          )}
           {createdAtTiny && (
             <time
               dateTime={data.createdDate ?? undefined}
