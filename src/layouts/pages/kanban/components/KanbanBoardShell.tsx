@@ -43,6 +43,7 @@ type KanbanBoardShellProps = {
   showDepthControl: boolean;
   ekibimTeamDepth: 1 | 2;
   onDepthChange: (depth: 1 | 2) => void;
+  scopeControlsDisabled?: boolean;
   typeItems: string[];
   currentFilter: string;
   onTypeFilter: (type: string) => void;
@@ -87,6 +88,7 @@ const KanbanBoardShell = ({
   showDepthControl,
   ekibimTeamDepth,
   onDepthChange,
+  scopeControlsDisabled = false,
   typeItems,
   currentFilter,
   onTypeFilter,
@@ -139,9 +141,12 @@ const KanbanBoardShell = ({
                   "rounded-full px-3 py-1.5 text-[12px] font-semibold transition-colors",
                   isActive
                     ? "bg-white text-slate-900 shadow-sm"
-                    : "text-slate-500 hover:text-slate-700"
+                    : "text-slate-500 hover:text-slate-700",
+                  scopeControlsDisabled && "cursor-wait opacity-60"
                 )}
                 aria-pressed={isActive}
+                aria-disabled={scopeControlsDisabled || undefined}
+                aria-busy={scopeControlsDisabled || undefined}
               >
                 {label}
                 {count != null && (
@@ -157,6 +162,7 @@ const KanbanBoardShell = ({
             className="flex items-center gap-0.5 rounded-full bg-slate-100 p-1"
             role="group"
             aria-label="Ekibim seviye derinliği"
+            aria-busy={scopeControlsDisabled || undefined}
           >
             {([1, 2] as const).map((depth) => {
               const isActive = ekibimTeamDepth === depth;
@@ -169,9 +175,11 @@ const KanbanBoardShell = ({
                     "rounded-full px-3 py-1.5 text-[12px] font-semibold transition-colors",
                     isActive
                       ? "bg-white text-slate-900 shadow-sm"
-                      : "text-slate-500 hover:text-slate-700"
+                      : "text-slate-500 hover:text-slate-700",
+                    scopeControlsDisabled && "cursor-wait opacity-60"
                   )}
                   aria-pressed={isActive}
+                  aria-disabled={scopeControlsDisabled || undefined}
                   title={
                     depth === 1
                       ? "Organizasyon şemasındaki doğrudan bağlılar"
