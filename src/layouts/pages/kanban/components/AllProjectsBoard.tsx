@@ -62,7 +62,7 @@ const DroppableCol = ({ colKey, title, cards, projects, onCardClick }: Droppable
         "flex flex-col min-w-[210px] w-full border border-t-[3px] overflow-hidden transition-all duration-150",
         color.topBorder,
         isOver
-          ? "bg-indigo-50/50 border-indigo-300/80 shadow-indigo-100"
+          ? "bg-[rgba(62,93,143,0.05)] border-[rgba(62,93,143,0.28)] shadow-[0_8px_24px_rgba(62,93,143,0.12)]"
           : "bg-white/40 backdrop-blur-sm shadow-sm border-slate-200/80"
       )}
     >
@@ -80,7 +80,7 @@ const DroppableCol = ({ colKey, title, cards, projects, onCardClick }: Droppable
         ref={setNodeRef}
         className={cn(
           "flex-1 flex flex-col gap-1 p-2 min-h-[80px] transition-colors duration-100",
-          isOver ? "bg-indigo-50/40" : "bg-gray-50"
+          isOver ? "bg-[rgba(62,93,143,0.04)]" : "bg-gray-50"
         )}
       >
         <SortableContext items={cardIds} strategy={verticalListSortingStrategy}>
@@ -93,7 +93,7 @@ const DroppableCol = ({ colKey, title, cards, projects, onCardClick }: Droppable
               <div key={project.id} className="mb-1">
                 {/* Project sub-header */}
                 <div className="flex items-center gap-1 px-1 pt-1 pb-0.5">
-                  <Folder className="w-2.5 h-2.5 text-indigo-400 shrink-0" aria-hidden />
+                  <Folder className="w-2.5 h-2.5 text-[#6b86b0] shrink-0" aria-hidden />
                   <span className="text-[10px] font-semibold text-slate-500 truncate flex-1">{project.name}</span>
                   <span className="text-[9px] font-semibold text-slate-400 shrink-0">{projectCards.length}</span>
                 </div>
@@ -110,11 +110,11 @@ const DroppableCol = ({ colKey, title, cards, projects, onCardClick }: Droppable
           <div
             className={cn(
               "flex-1 flex flex-col items-center justify-center gap-1.5 rounded-lg border-2 border-dashed min-h-[72px] transition-colors duration-150",
-              isOver ? "border-indigo-300 bg-indigo-50/60" : "border-slate-200/80 bg-slate-50/40"
+              isOver ? "border-[rgba(62,93,143,0.35)] bg-[rgba(62,93,143,0.06)]" : "border-slate-200/80 bg-slate-50/40"
             )}
           >
-            <InboxIcon className={cn("w-4 h-4", isOver ? "text-indigo-400" : "text-slate-300")} />
-            <span className={cn("text-[11px] font-medium", isOver ? "text-indigo-500" : "text-slate-400")}>
+            <InboxIcon className={cn("w-4 h-4", isOver ? "text-[#6b86b0]" : "text-slate-300")} />
+            <span className={cn("text-[11px] font-medium", isOver ? "text-[rgba(62,93,143,0.08)]0" : "text-slate-400")}>
               {isOver ? "Buraya bırak" : "Kart yok"}
             </span>
           </div>
@@ -195,7 +195,7 @@ const MobileAllProjectsBoard = ({ data, columns, projects, onCardClick, onMove }
           return (
             <div key={project.id}>
               <div className="flex items-center gap-1.5 px-1 mb-1.5">
-                <Folder className="w-3 h-3 text-indigo-400 shrink-0" aria-hidden />
+                <Folder className="w-3 h-3 text-[#6b86b0] shrink-0" aria-hidden />
                 <span className="text-xs font-semibold text-slate-600 truncate">{project.name}</span>
                 <span className="text-[10px] text-slate-400">{projectCards.length}</span>
               </div>
@@ -207,7 +207,7 @@ const MobileAllProjectsBoard = ({ data, columns, projects, onCardClick, onMove }
                     <button
                       type="button"
                       onClick={() => onCardClick(card)}
-                      className="w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+                      className="w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6b86b0]"
                     >
                       <KanbanCard data={card} />
                     </button>
@@ -420,7 +420,7 @@ const AllProjectsBoard = ({
 
       <DragOverlay dropAnimation={{ duration: 120, easing: "ease" }}>
         {activeCard ? (
-          <div className="rounded-xl border border-indigo-300 bg-white shadow-2xl shadow-indigo-200/60 rotate-1 scale-[1.03] cursor-grabbing">
+          <div className="rounded-xl border border-[rgba(62,93,143,0.35)] bg-white shadow-2xl shadow-[0_16px_40px_rgba(62,93,143,0.18)] rotate-1 scale-[1.03] cursor-grabbing">
             <KanbanCard data={activeCard} />
           </div>
         ) : null}

@@ -38,6 +38,13 @@ import {
   resolveSelectedTeamRadio,
 } from "./utils/teamFilterHelpers";
 import {
+  KANBAN_BRAND,
+  kanbanActiveCountClass,
+  kanbanActiveFilterClass,
+  kanbanIdleCountClass,
+  kanbanIdleFilterClass,
+} from "./utils/kanbanTheme";
+import {
   Plus,
   Search,
   X,
@@ -174,14 +181,14 @@ const ListView = ({
     if (sortCol !== col)
       return <ChevronDown className="w-3 h-3 opacity-20" aria-hidden />;
     return sortDir === "asc"
-      ? <ChevronUp className="w-3 h-3 text-indigo-500" aria-hidden />
-      : <ChevronDown className="w-3 h-3 text-indigo-500" aria-hidden />;
+      ? <ChevronUp className="w-3 h-3 text-[#3e5d8f]" aria-hidden />
+      : <ChevronDown className="w-3 h-3 text-[#3e5d8f]" aria-hidden />;
   };
 
   const renderSortableTh = (col: ListSortCol, label: string) => (
     <th
       key={col}
-      className="px-4 py-3 text-left cursor-pointer select-none hover:text-indigo-600 transition-colors"
+      className="px-4 py-3 text-left cursor-pointer select-none hover:text-[#3e5d8f] transition-colors"
       onClick={() => handleSortCol(col)}
       aria-sort={sortCol === col ? (sortDir === "asc" ? "ascending" : "descending") : "none"}
     >
@@ -240,7 +247,7 @@ const ListView = ({
                     className={cn(
                       "border-b border-slate-100 transition-colors",
                       rowOverdue && "bg-red-50/40",
-                      onRowClick && "hover:bg-slate-50 cursor-pointer focus-visible:outline-none focus-visible:bg-indigo-50/60",
+                      onRowClick && "hover:bg-slate-50 cursor-pointer focus-visible:outline-none focus-visible:bg-[rgba(62,93,143,0.08)]",
                     )}
                   >
                     <td className="px-4 py-3 text-slate-700 font-medium max-w-xs">
@@ -258,7 +265,7 @@ const ListView = ({
                     {showProjectName && (
                       <td className="px-4 py-3">
                         {row.projectName ? (
-                          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium bg-indigo-50 text-indigo-700 whitespace-nowrap">
+                          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium bg-[rgba(62,93,143,0.08)] text-[#3e5d8f] whitespace-nowrap">
                             <Folder className="w-3 h-3 shrink-0" aria-hidden />
                             {row.projectName}
                           </span>
@@ -301,7 +308,7 @@ const ListView = ({
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-2">
-                        <div className="w-6 h-6 rounded-full bg-indigo-100 text-indigo-700 text-[9px] font-bold flex items-center justify-center shrink-0">
+                        <div className="w-6 h-6 rounded-full bg-[rgba(62,93,143,0.14)] text-[#3e5d8f] text-[9px] font-bold flex items-center justify-center shrink-0">
                           {(row.Assignee ?? "?")[0]?.toUpperCase()}
                         </div>
                         <span className="text-slate-600 text-xs">{row.Assignee}</span>
@@ -350,7 +357,7 @@ const ListView = ({
               value={pageSize}
               onChange={(e) => { setPageSize(Number(e.target.value)); setPage(1); }}
               aria-label="Sayfa başı kayıt sayısı"
-              className="h-7 rounded-md border border-slate-200 bg-white px-2 text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+              className="h-7 rounded-md border border-slate-200 bg-white px-2 text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-[rgba(62,93,143,0.2)]"
             >
               {LIST_PAGE_SIZE_OPTIONS.map((s) => (
                 <option key={s} value={s}>{s}</option>
@@ -390,9 +397,10 @@ const ListView = ({
                   className={cn(
                     "w-7 h-7 flex items-center justify-center rounded-md text-xs font-medium transition-colors border",
                     page === p
-                      ? "bg-indigo-600 text-white border-indigo-600"
+                      ? "text-white border-transparent"
                       : "border-slate-200 text-slate-600 hover:bg-slate-50"
                   )}
+                  style={page === p ? { backgroundColor: KANBAN_BRAND.primary } : undefined}
                 >{p}</button>
               )
             )}
@@ -1166,7 +1174,10 @@ function KanbanPage() {
     <DashboardLayout>
       <DashboardNavbar />
 
-      <div className="rounded-2xl overflow-hidden" style={{ height: "calc(100vh - 156px)" }}>
+      <div
+        className="overflow-hidden rounded-2xl border border-slate-200/70 bg-gradient-to-br from-slate-50 via-white to-slate-100/80 shadow-sm shadow-slate-200/50"
+        style={{ height: "calc(100vh - 156px)" }}
+      >
 
         {/* ── Kanban board ──────────────────────────────────────────────── */}
         <div className="flex h-full w-full overflow-hidden">
@@ -1174,7 +1185,7 @@ function KanbanPage() {
               {/* ── Mobile backdrop ── */}
               {sidebarOpen && (
                 <div
-                  className="fixed inset-0 bg-black/30 z-40 lg:hidden"
+                  className="fixed inset-0 z-40 bg-slate-900/35 backdrop-blur-[2px] lg:hidden"
                   onClick={() => setSidebarOpen(false)}
                 />
               )}
@@ -1182,45 +1193,58 @@ function KanbanPage() {
               {/* ── Left sidebar ── */}
               <aside
                 className={cn(
-                  "flex flex-col bg-white border-r border-slate-200 transition-transform duration-300 ease-in-out",
-                  "fixed inset-y-0 left-0 z-50 w-72 shadow-xl",
+                  "flex flex-col border-r border-slate-200/80 bg-white/95 backdrop-blur-md transition-transform duration-300 ease-in-out",
+                  "fixed inset-y-0 left-0 z-50 w-72 shadow-xl shadow-slate-300/40",
                   sidebarOpen ? "translate-x-0" : "-translate-x-full",
-                  "lg:translate-x-0 lg:sticky lg:top-0 lg:self-start lg:w-52 lg:shrink-0 lg:shadow-none lg:z-auto lg:inset-y-auto lg:left-auto"
+                  "lg:translate-x-0 lg:sticky lg:top-0 lg:self-start lg:w-56 lg:shrink-0 lg:shadow-none lg:z-auto lg:inset-y-auto lg:left-auto"
                 )}
                 style={{ height: "100%" }}
               >
-           
+                <div className="border-b border-slate-100 px-3 py-3">
+                  <div className="flex items-center gap-2.5">
+                    <div
+                      className="flex h-8 w-8 items-center justify-center rounded-lg text-white shadow-sm"
+                      style={{ backgroundColor: KANBAN_BRAND.primary, boxShadow: `0 4px 12px ${KANBAN_BRAND.ring}` }}
+                    >
+                      <LayoutGrid className="h-3.5 w-3.5" aria-hidden />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold tracking-tight text-slate-800">Kanban</p>
+                      <p className="truncate text-[11px] text-slate-400">Görev ve ekip panosu</p>
+                    </div>
+                  </div>
+                </div>
 
                 {/* Filter sections */}
-                <div className="mt-1 flex-1 overflow-y-auto pt-3 space-y-5 px-2">
+                <div className="mt-1 flex-1 space-y-5 overflow-y-auto px-2.5 pb-4 pt-3">
 
                   {/* ARAMA */}
                   <div className="relative">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 pointer-events-none" />
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
                     <input
                       type="text"
                       placeholder="Görev ara..."
                       value={searchTerm}
                       onChange={(e) => handleSearch(e.target.value)}
                       aria-label="Görevlerde ara"
-                      className="w-full h-8 pl-9 pr-8 border border-slate-200 rounded-lg text-xs text-slate-700 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-400 transition-all bg-white"
+                      className="h-9 w-full rounded-xl border border-slate-200 bg-slate-50/80 pl-9 pr-8 text-xs text-slate-700 placeholder:text-slate-400 transition-all focus:border-[rgba(62,93,143,0.45)] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[rgba(62,93,143,0.15)]"
                     />
                     {searchTerm && (
                       <button
                         type="button"
                         onClick={() => handleSearch("")}
                         aria-label="Aramayı temizle"
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors"
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 transition-colors hover:text-slate-600"
                       >
-                        <X className="w-3 h-3" />
+                        <X className="h-3 w-3" />
                       </button>
                     )}
                   </div>
 
                   {/* EKİPLER */}
                   <div>
-                      <p className="px-2 mb-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1.5">
-                        <Users className="w-3 h-3" />
+                      <p className="mb-1.5 flex items-center gap-1.5 px-2 text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                        <Users className="h-3 w-3" />
                         Ekipler
                       </p>
                       <div className="space-y-0.5">
@@ -1230,14 +1254,15 @@ function KanbanPage() {
                             type="button"
                             onClick={() => setSelectedRadio(value)}
                             className={cn(
-                              "w-full flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm transition-colors text-left",
-                              selectedRadio === value
-                                ? "bg-indigo-50 text-indigo-700 font-semibold"
-                                : "text-slate-600 hover:bg-slate-50"
+                              "flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm transition-colors",
+                              selectedRadio === value ? kanbanActiveFilterClass : kanbanIdleFilterClass
                             )}
                           >
                             {selectedRadio === value && (
-                              <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 shrink-0" />
+                              <span
+                                className="h-1.5 w-1.5 shrink-0 rounded-full"
+                                style={{ backgroundColor: KANBAN_BRAND.primary }}
+                              />
                             )}
                             {label}
                           </button>
@@ -1266,7 +1291,7 @@ function KanbanPage() {
                             className={cn(
                               "w-full flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm transition-colors text-left",
                               isActive
-                                ? "bg-indigo-50 text-indigo-700 font-semibold"
+                                ? kanbanActiveFilterClass
                                 : "text-slate-600 hover:bg-slate-50"
                             )}
                           >
@@ -1281,7 +1306,7 @@ function KanbanPage() {
                             <span className="flex-1 truncate">{type === "All" ? "Tümü" : type}</span>
                             <span className={cn(
                               "text-[10px] font-semibold tabular-nums px-1.5 py-0.5 rounded-full min-w-[20px] text-center shrink-0",
-                              isActive ? "bg-indigo-100 text-indigo-600" : "bg-slate-100 text-slate-400"
+                              isActive ? kanbanActiveCountClass : kanbanIdleCountClass
                             )}>
                               {typeCount}
                             </span>
@@ -1303,7 +1328,7 @@ function KanbanPage() {
                           <button
                             type="button"
                             onClick={() => handleDepartmentFilter("All")}
-                            className="text-[10px] text-indigo-500 hover:text-indigo-700 font-semibold transition-colors"
+                            className="text-[10px] text-[#3e5d8f] hover:text-[#324d7a] font-semibold transition-colors"
                             aria-label="Departman filtresini temizle"
                           >
                             Temizle
@@ -1318,7 +1343,7 @@ function KanbanPage() {
                             className={cn(
                               "w-full flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm transition-colors text-left",
                               effectiveDepartmentFilter === "All"
-                                ? "bg-indigo-50 text-indigo-700 font-semibold"
+                                ? kanbanActiveFilterClass
                                 : "text-slate-600 hover:bg-slate-50"
                             )}
                           >
@@ -1326,7 +1351,7 @@ function KanbanPage() {
                             <span className="flex-1 truncate">Tümü</span>
                             <span className={cn(
                               "text-[10px] font-semibold tabular-nums px-1.5 py-0.5 rounded-full min-w-[20px] text-center shrink-0",
-                              effectiveDepartmentFilter === "All" ? "bg-indigo-100 text-indigo-600" : "bg-slate-100 text-slate-400"
+                              effectiveDepartmentFilter === "All" ? kanbanActiveCountClass : kanbanIdleCountClass
                             )}>
                               {sidebarBaseData.length}
                             </span>
@@ -1344,17 +1369,20 @@ function KanbanPage() {
                               className={cn(
                                 "w-full flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm transition-colors text-left",
                                 isActive
-                                  ? "bg-indigo-50 text-indigo-700 font-semibold"
+                                  ? kanbanActiveFilterClass
                                   : "text-slate-600 hover:bg-slate-50"
                               )}
                             >
                               {isActive && (
-                                <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 shrink-0" />
+                                <span
+                                  className="h-1.5 w-1.5 shrink-0 rounded-full"
+                                  style={{ backgroundColor: KANBAN_BRAND.primary }}
+                                />
                               )}
                               <span className={cn("flex-1 truncate", !isActive && "pl-3.5")}>{dept}</span>
                               <span className={cn(
                                 "text-[10px] font-semibold tabular-nums px-1.5 py-0.5 rounded-full min-w-[20px] text-center shrink-0",
-                                isActive ? "bg-indigo-100 text-indigo-600" : "bg-slate-100 text-slate-400"
+                                isActive ? kanbanActiveCountClass : kanbanIdleCountClass
                               )}>
                                 {deptCount}
                               </span>
@@ -1377,7 +1405,7 @@ function KanbanPage() {
                           <button
                             type="button"
                             onClick={() => handleAssigneeFilter("All")}
-                            className="text-[10px] text-indigo-500 hover:text-indigo-700 font-semibold transition-colors"
+                            className="text-[10px] text-[#3e5d8f] hover:text-[#324d7a] font-semibold transition-colors"
                             aria-label="Atanan filtresini temizle"
                           >
                             Temizle
@@ -1392,7 +1420,7 @@ function KanbanPage() {
                           placeholder="Kişi ara..."
                           value={assigneeSearch}
                           onChange={(e) => setAssigneeSearch(e.target.value)}
-                          className="w-full h-7 pl-7 pr-6 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-700 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-300 transition-all"
+                          className="w-full h-7 pl-7 pr-6 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-700 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[rgba(62,93,143,0.15)] focus:border-[rgba(62,93,143,0.45)] transition-all"
                         />
                         {assigneeSearch && (
                           <button
@@ -1413,7 +1441,7 @@ function KanbanPage() {
                           className={cn(
                             "w-full flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm transition-colors text-left",
                             currentAssigneeFilter === "All"
-                              ? "bg-indigo-50 text-indigo-700 font-semibold"
+                              ? kanbanActiveFilterClass
                               : "text-slate-600 hover:bg-slate-50"
                           )}
                         >
@@ -1423,7 +1451,7 @@ function KanbanPage() {
                           <span className="flex-1 truncate">Tümü</span>
                           <span className={cn(
                             "text-[10px] font-semibold tabular-nums px-1.5 py-0.5 rounded-full min-w-[20px] text-center shrink-0",
-                            currentAssigneeFilter === "All" ? "bg-indigo-100 text-indigo-600" : "bg-slate-100 text-slate-400"
+                            currentAssigneeFilter === "All" ? kanbanActiveCountClass : kanbanIdleCountClass
                           )}>
                             {departmentFilteredBaseData.length}
                           </span>
@@ -1457,20 +1485,20 @@ function KanbanPage() {
                                     className={cn(
                                       "w-full flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm transition-colors text-left",
                                       isActive
-                                        ? "bg-indigo-50 text-indigo-700 font-semibold"
+                                        ? kanbanActiveFilterClass
                                         : "text-slate-600 hover:bg-slate-50"
                                     )}
                                   >
                                     <span className={cn(
                                       "w-5 h-5 rounded-full text-[9px] font-bold flex items-center justify-center shrink-0 ring-1 ring-white",
-                                      isActive ? "bg-indigo-200 text-indigo-700" : "bg-slate-200 text-slate-600"
+                                      isActive ? "bg-[rgba(62,93,143,0.18)] text-[#3e5d8f]" : "bg-slate-200 text-slate-600"
                                     )}>
                                       {initials || "?"}
                                     </span>
                                     <span className="flex-1 truncate text-xs">{name}</span>
                                     <span className={cn(
                                       "text-[10px] font-semibold tabular-nums px-1.5 py-0.5 rounded-full min-w-[20px] text-center shrink-0",
-                                      isActive ? "bg-indigo-100 text-indigo-600" : "bg-slate-100 text-slate-400"
+                                      isActive ? kanbanActiveCountClass : kanbanIdleCountClass
                                     )}>
                                       {aCount}
                                     </span>
@@ -1498,7 +1526,7 @@ function KanbanPage() {
                                       );
                                     })}
                                   </div>
-                                  <span className="text-[11px] text-indigo-600 font-semibold">
+                                  <span className="text-[11px] text-[#3e5d8f] font-semibold">
                                     +{hiddenCount} kişi daha
                                   </span>
                                 </button>
@@ -1537,7 +1565,7 @@ function KanbanPage() {
                         <button
                           type="button"
                           onClick={() => handleDueDateFilter("All")}
-                          className="text-[10px] text-indigo-500 hover:text-indigo-700 font-semibold transition-colors"
+                          className="text-[10px] text-[#3e5d8f] hover:text-[#324d7a] font-semibold transition-colors"
                           aria-label="Tarih filtresini temizle"
                         >
                           Temizle
@@ -1561,14 +1589,14 @@ function KanbanPage() {
                             onClick={() => handleDueDateFilter(key as typeof currentDueDateFilter)}
                             className={cn(
                               "w-full flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm transition-colors text-left",
-                              isActive ? "bg-indigo-50 text-indigo-700 font-semibold" : "text-slate-600 hover:bg-slate-50"
+                              isActive ? kanbanActiveFilterClass : "text-slate-600 hover:bg-slate-50"
                             )}
                           >
                             <span className={cn("w-2 h-2 rounded-full shrink-0", dotColor)} />
                             <span className="flex-1 truncate">{label}</span>
                             <span className={cn(
                               "text-[10px] font-semibold tabular-nums px-1.5 py-0.5 rounded-full min-w-[20px] text-center shrink-0",
-                              isActive ? "bg-indigo-100 text-indigo-600" : "bg-slate-100 text-slate-400"
+                              isActive ? kanbanActiveCountClass : kanbanIdleCountClass
                             )}>
                               {count}
                             </span>
@@ -1582,19 +1610,19 @@ function KanbanPage() {
               </aside>
 
               {/* ── Main content ── */}
-              <div className="flex-1 min-w-0 flex flex-col bg-slate-50 overflow-hidden">
+              <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-gradient-to-b from-slate-50/90 to-slate-100/60">
 
                 {/* Top header bar */}
-                <div className="sticky top-0 z-10 shrink-0 flex items-center justify-between gap-3 px-4 py-3 bg-white border-b border-slate-200">
+                <div className="sticky top-0 z-10 flex shrink-0 items-center justify-between gap-3 border-b border-slate-200/80 bg-white/90 px-4 py-3 shadow-sm shadow-slate-200/30 backdrop-blur-md">
 
                   {/* Mobile: filter toggle */}
                   <button
                     type="button"
                     onClick={() => setSidebarOpen(true)}
-                    className="lg:hidden shrink-0 flex items-center justify-center w-8 h-8 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 transition-colors"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-slate-600 transition-colors hover:bg-slate-50 lg:hidden"
                     aria-label="Filtreleri göster"
                   >
-                    <SlidersHorizontal className="w-4 h-4" />
+                    <SlidersHorizontal className="h-4 w-4" />
                   </button>
 
                   {/* Project chip + stats */}
@@ -1607,7 +1635,7 @@ function KanbanPage() {
                       tabIndex={0}
                       onKeyDown={(e) => e.key === "Enter" && setProjectFilterOpen(true)}
                       aria-label="Proje filtrele"
-                      className="shrink-0 flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300"
+                      className="shrink-0 flex items-center gap-1.5 rounded-lg border border-[rgba(62,93,143,0.22)] bg-[rgba(62,93,143,0.08)] px-2.5 py-1 text-xs font-semibold text-[#3e5d8f] transition hover:bg-[rgba(62,93,143,0.14)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(62,93,143,0.25)]"
                     >
                       <Folder className="w-3 h-3" aria-hidden />
                       <span className="max-w-[160px] truncate">
@@ -1619,10 +1647,10 @@ function KanbanPage() {
                               ? getProjectLabel(selectedTicketProject)
                               : "Proje Seçili"}
                       </span>
-                      <span className="text-[10px] font-bold tabular-nums text-indigo-400">
+                      <span className="text-[10px] font-bold tabular-nums text-[#6b86b0]">
                         · {filteredData.length}
                       </span>
-                      <ChevronDown className="w-3 h-3 text-indigo-400 shrink-0" aria-hidden />
+                      <ChevronDown className="w-3 h-3 text-[#6b86b0] shrink-0" aria-hidden />
                     </button>
 
                     <span className="hidden sm:block w-px h-6 bg-slate-200 shrink-0" />
@@ -1645,7 +1673,7 @@ function KanbanPage() {
                       type="button"
                       onClick={() => setStatsDialogOpen(true)}
                       aria-label="İstatistikleri göster"
-                      className="relative flex items-center gap-1.5 h-8 px-3 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:border-indigo-300 hover:text-indigo-600 transition-all text-xs font-semibold shadow-sm"
+                      className="relative flex items-center gap-1.5 h-8 px-3 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:border-[rgba(62,93,143,0.35)] hover:text-[#3e5d8f] transition-all text-xs font-semibold shadow-sm"
                     >
                       <BarChart2 className="w-3.5 h-3.5" />
                       <span className="hidden sm:inline">İstatistikler</span>
@@ -1675,44 +1703,44 @@ function KanbanPage() {
                   {/* View toggle + Add */}
                   <div className="flex items-center gap-2 shrink-0 ml-auto">
 
-                    <div className="flex items-center border border-slate-200 rounded-lg overflow-hidden text-xs">
+                    <div className="flex items-center overflow-hidden rounded-xl border border-slate-200 bg-slate-50/80 p-0.5 text-xs">
                       <button
                         type="button"
                         onClick={() => setViewMode("kanban")}
                         className={cn(
-                          "flex items-center gap-1.5 px-3 py-1.5 transition-colors font-medium",
+                          "flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium transition-all",
                           viewMode === "kanban"
-                            ? "bg-slate-800 text-white"
-                            : "text-slate-600 hover:bg-slate-50"
+                            ? "bg-white text-[#3e5d8f] shadow-sm ring-1 ring-slate-200/80"
+                            : "text-slate-500 hover:text-slate-700"
                         )}
                       >
-                        <LayoutGrid className="w-3.5 h-3.5" />
+                        <LayoutGrid className="h-3.5 w-3.5" />
                         Kanban
                       </button>
                       <button
                         type="button"
                         onClick={() => setViewMode("list")}
                         className={cn(
-                          "flex items-center gap-1.5 px-3 py-1.5 transition-colors font-medium border-l border-slate-200",
+                          "flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium transition-all",
                           viewMode === "list"
-                            ? "bg-slate-800 text-white"
-                            : "text-slate-600 hover:bg-slate-50"
+                            ? "bg-white text-[#3e5d8f] shadow-sm ring-1 ring-slate-200/80"
+                            : "text-slate-500 hover:text-slate-700"
                         )}
                       >
-                        <List className="w-3.5 h-3.5" />
+                        <List className="h-3.5 w-3.5" />
                         Liste
                       </button>
                       <button
                         type="button"
                         onClick={() => setViewMode("people")}
                         className={cn(
-                          "flex items-center gap-1.5 px-3 py-1.5 transition-colors font-medium border-l border-slate-200",
+                          "flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium transition-all",
                           viewMode === "people"
-                            ? "bg-slate-800 text-white"
-                            : "text-slate-600 hover:bg-slate-50"
+                            ? "bg-white text-[#3e5d8f] shadow-sm ring-1 ring-slate-200/80"
+                            : "text-slate-500 hover:text-slate-700"
                         )}
                       >
-                        <Users className="w-3.5 h-3.5" />
+                        <Users className="h-3.5 w-3.5" />
                         Kişiler
                       </button>
                       {/* Takvim görünümü şu an devre dışı
@@ -1735,9 +1763,13 @@ function KanbanPage() {
                     <Button
                       type="button"
                       onClick={handleAddCard}
-                      className="h-8 px-3 gap-1.5 text-xs bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm"
+                      className="h-9 gap-1.5 rounded-xl px-3.5 text-xs text-white shadow-sm transition hover:opacity-95"
+                      style={{
+                        backgroundColor: KANBAN_BRAND.primary,
+                        boxShadow: `0 4px 14px ${KANBAN_BRAND.ring}`,
+                      }}
                     >
-                      <Plus className="w-3.5 h-3.5" />
+                      <Plus className="h-3.5 w-3.5" />
                       Görev Ekle
                     </Button>
                   </div>
@@ -1747,7 +1779,7 @@ function KanbanPage() {
                 {/* Board / List area */}
                 <div
                   ref={boardAreaRef}
-                  className="p-4 overflow-y-auto flex-1"
+                  className="flex-1 overflow-y-auto p-4 md:p-5"
                   style={boardAreaHeight > 0 ? { height: boardAreaHeight } : undefined}
                 >
                   {/* Takvim görünümü şu an devre dışı

@@ -49,26 +49,26 @@ const KanbanColumn = ({
     <div
       ref={setNodeRef}
       className={cn(
-        "flex flex-col overflow-hidden border min-w-[210px] w-full transition-all duration-150",
+        "flex w-full min-w-[220px] flex-col overflow-hidden rounded-2xl border transition-all duration-200",
         "border-t-[3px]",
         color.header,
         isExpanded
-          ? "bg-white/40 backdrop-blur-sm shadow-sm border-slate-200/80"
-          : "bg-transparent shadow-none border-slate-200/50",
-        isOver && "bg-indigo-50/50 border-indigo-300/80 shadow-indigo-100"
+          ? "border-slate-200/80 bg-white/70 shadow-sm shadow-slate-200/50 backdrop-blur-sm"
+          : "border-slate-200/50 bg-transparent shadow-none",
+        isOver && "border-[rgba(62,93,143,0.35)] bg-[rgba(62,93,143,0.06)] shadow-[0_8px_24px_rgba(62,93,143,0.12)]"
       )}
     >
       {/* Column header */}
       <div className={cn(
-        "flex items-center justify-between px-3 py-3 bg-white/60",
+        "flex items-center justify-between bg-white/80 px-3.5 py-3",
         isExpanded ? "border-b border-slate-200/70" : ""
       )}>
-        <div className="flex items-center gap-2 min-w-0">
-          <span className={cn("w-2 h-2 rounded-full shrink-0", color.dot)} />
-          <h3 className="text-sm font-semibold text-slate-700 truncate">{title}</h3>
+        <div className="flex min-w-0 items-center gap-2">
+          <span className={cn("h-2 w-2 shrink-0 rounded-full", color.dot)} />
+          <h3 className="truncate text-sm font-semibold tracking-tight text-slate-700">{title}</h3>
           <span
             className={cn(
-              "inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-bold",
+              "inline-flex h-5 min-w-[20px] items-center justify-center rounded-full px-1.5 text-[11px] font-bold",
               color.badge
             )}
           >
@@ -79,13 +79,13 @@ const KanbanColumn = ({
           <button
             type="button"
             onClick={() => setIsExpanded((v) => !v)}
-            className="w-6 h-6 flex items-center justify-center rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-200 transition-colors shrink-0"
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-slate-200 hover:text-slate-600"
             aria-label={isExpanded ? "Kolonu daralt" : "Kolonu genişlet"}
           >
             {isExpanded ? (
-              <ChevronDown className="w-3.5 h-3.5" />
+              <ChevronDown className="h-3.5 w-3.5" />
             ) : (
-              <ChevronRight className="w-3.5 h-3.5" />
+              <ChevronRight className="h-3.5 w-3.5" />
             )}
           </button>
         )}
@@ -95,8 +95,8 @@ const KanbanColumn = ({
       {isExpanded && (
         <div
           className={cn(
-            "flex-1 bg-gray-50 flex flex-col gap-2 p-2 min-h-[80px] transition-colors duration-100",
-            isOver && "bg-indigo-50/40"
+            "flex min-h-[80px] flex-1 flex-col gap-2.5 bg-slate-50/80 p-2.5 transition-colors duration-150",
+            isOver && "bg-[rgba(62,93,143,0.05)]"
           )}
         >
           <SortableContext items={cardIds} strategy={verticalListSortingStrategy}>
@@ -113,14 +113,14 @@ const KanbanColumn = ({
           {cards.length === 0 && (
             <div
               className={cn(
-                "flex-1 flex flex-col items-center justify-center gap-1.5 rounded-lg border-2 border-dashed min-h-[72px] transition-colors duration-150",
+                "flex min-h-[72px] flex-1 flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed transition-colors duration-150",
                 isOver
-                  ? "border-indigo-300 bg-indigo-50/60"
+                  ? "border-[rgba(62,93,143,0.35)] bg-[rgba(62,93,143,0.08)]"
                   : "border-slate-200/80 bg-slate-50/40"
               )}
             >
-              <InboxIcon className={cn("w-4 h-4", isOver ? "text-indigo-400" : "text-slate-300")} />
-              <span className={cn("text-[11px] font-medium", isOver ? "text-indigo-500" : "text-slate-400")}>
+              <InboxIcon className={cn("w-4 h-4", isOver ? "text-[#6b86b0]" : "text-slate-300")} />
+              <span className={cn("text-[11px] font-medium", isOver ? "text-[rgba(62,93,143,0.08)]0" : "text-slate-400")}>
                 {isOver ? "Buraya bırak" : "Kart yok"}
               </span>
             </div>
