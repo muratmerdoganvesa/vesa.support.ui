@@ -39,6 +39,7 @@ type KanbanBoardShellProps = {
   onRadioChange: (value: number) => void;
   teamScopeStats: Record<number, TeamScopeStats>;
   ekibimTeamUsers: UserAppDtoWithoutPhoto[];
+  assigneePoolUsers?: UserAppDtoWithoutPhoto[];
   showDepthControl: boolean;
   ekibimTeamDepth: 1 | 2;
   onDepthChange: (depth: 1 | 2) => void;
@@ -82,6 +83,7 @@ const KanbanBoardShell = ({
   onRadioChange,
   teamScopeStats,
   ekibimTeamUsers,
+  assigneePoolUsers = [],
   showDepthControl,
   ekibimTeamDepth,
   onDepthChange,
@@ -104,9 +106,14 @@ const KanbanBoardShell = ({
   onMobileFiltersOpenChange,
 }: KanbanBoardShellProps) => {
   const peopleCountFor = (value: number) => {
-    // Ekibim: roster size (depth-aware), not only assignees who currently have tasks.
+    // Prefer real team/pool roster size (includes people with 0 tasks).
+    if (value === 1) return teamScopeStats[1]?.people ?? 1;
     if (value === 2) {
       const roster = ekibimTeamUsers.filter((u) => u.id).length;
+      if (roster > 0) return roster;
+    }
+    if (value === 3) {
+      const roster = assigneePoolUsers.filter((u) => u.id).length;
       if (roster > 0) return roster;
     }
     return teamScopeStats[value]?.people;
