@@ -54,7 +54,11 @@ export const buildPersonStats = (tasks: KanbanTasksListDtoFixed[]): PersonKanban
       person.byStatus[status] = (person.byStatus[status] ?? 0) + 1;
     }
 
-    if (task.Priority === "Critical" || task.Priority === "Release Breaker") {
+    // Critical badge: only open (non-Done) work
+    if (
+      (task.Priority === "Critical" || task.Priority === "Release Breaker") &&
+      task.Status !== "Done"
+    ) {
       person.criticalCount += 1;
     }
   }
