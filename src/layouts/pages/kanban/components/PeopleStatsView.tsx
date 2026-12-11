@@ -178,8 +178,9 @@ const PersonCard = ({ person, getPhoto, onPersonClick }: PersonCardProps) => {
             <span
               className={cn(
                 "shrink-0 text-[11px] font-bold px-2 py-0.5 rounded-full",
-                palette.bg,
-                palette.text
+                person.total === 0
+                  ? "bg-slate-100 text-slate-500"
+                  : cn(palette.bg, palette.text)
               )}
             >
               {person.total}
@@ -283,9 +284,13 @@ const PeopleStatsView = ({ stats, onPersonClick }: PeopleStatsViewProps) => {
 
   const totalTasks = stats.reduce((s, p) => s + p.total, 0);
   const totalCritical = stats.reduce((s, p) => s + p.criticalCount, 0);
+  const peopleWithTasks = stats.filter((p) => p.total > 0);
+  // Exclude zero-task people so Ort. tamamlanma matches workload, not empty roster slots.
   const avgDone =
-    stats.length > 0
-      ? Math.round(stats.reduce((s, p) => s + p.donePercent, 0) / stats.length)
+    peopleWithTasks.length > 0
+      ? Math.round(
+          peopleWithTasks.reduce((s, p) => s + p.donePercent, 0) / peopleWithTasks.length
+        )
       : 0;
 
   if (stats.length === 0) {
