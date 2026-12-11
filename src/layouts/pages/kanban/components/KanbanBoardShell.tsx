@@ -39,9 +39,11 @@ type KanbanBoardShellProps = {
   onRadioChange: (value: number) => void;
   teamScopeStats: Record<number, TeamScopeStats>;
   ekibimTeamUsers: UserAppDtoWithoutPhoto[];
+  assigneePoolUsers?: UserAppDtoWithoutPhoto[];
   showDepthControl: boolean;
   ekibimTeamDepth: 1 | 2;
   onDepthChange: (depth: 1 | 2) => void;
+  scopeControlsDisabled?: boolean;
   typeItems: string[];
   currentFilter: string;
   onTypeFilter: (type: string) => void;
@@ -82,9 +84,11 @@ const KanbanBoardShell = ({
   onRadioChange,
   teamScopeStats,
   ekibimTeamUsers,
+  assigneePoolUsers = [],
   showDepthControl,
   ekibimTeamDepth,
   onDepthChange,
+  scopeControlsDisabled = false,
   typeItems,
   currentFilter,
   onTypeFilter,
@@ -104,9 +108,17 @@ const KanbanBoardShell = ({
   onMobileFiltersOpenChange,
 }: KanbanBoardShellProps) => {
   const peopleCountFor = (value: number) => {
-    const scope = teamScopeStats[value];
-    if (value === 2 && !scope) return ekibimTeamUsers.filter((u) => u.id).length;
-    return scope?.people;
+    // Prefer real team/pool roster size (includes people with 0 tasks).
+    if (value === 1) return teamScopeStats[1]?.people ?? 1;
+    if (value === 2) {
+      const roster = ekibimTeamUsers.filter((u) => u.id).length;
+      if (roster > 0) return roster;
+    }
+    if (value === 3) {
+      const roster = assigneePoolUsers.filter((u) => u.id).length;
+      if (roster > 0) return roster;
+    }
+    return teamScopeStats[value]?.people;
   };
 
   const filterControls = (
@@ -129,9 +141,12 @@ const KanbanBoardShell = ({
                   "rounded-full px-3 py-1.5 text-[12px] font-semibold transition-colors",
                   isActive
                     ? "bg-white text-slate-900 shadow-sm"
-                    : "text-slate-500 hover:text-slate-700"
+                    : "text-slate-500 hover:text-slate-700",
+                  scopeControlsDisabled && "cursor-wait opacity-60"
                 )}
                 aria-pressed={isActive}
+                aria-disabled={scopeControlsDisabled || undefined}
+                aria-busy={scopeControlsDisabled || undefined}
               >
                 {label}
                 {count != null && (
@@ -147,6 +162,7 @@ const KanbanBoardShell = ({
             className="flex items-center gap-0.5 rounded-full bg-slate-100 p-1"
             role="group"
             aria-label="Ekibim seviye derinliği"
+            aria-busy={scopeControlsDisabled || undefined}
           >
             {([1, 2] as const).map((depth) => {
               const isActive = ekibimTeamDepth === depth;
@@ -159,9 +175,11 @@ const KanbanBoardShell = ({
                     "rounded-full px-3 py-1.5 text-[12px] font-semibold transition-colors",
                     isActive
                       ? "bg-white text-slate-900 shadow-sm"
-                      : "text-slate-500 hover:text-slate-700"
+                      : "text-slate-500 hover:text-slate-700",
+                    scopeControlsDisabled && "cursor-wait opacity-60"
                   )}
                   aria-pressed={isActive}
+                  aria-disabled={scopeControlsDisabled || undefined}
                   title={
                     depth === 1
                       ? "Organizasyon şemasındaki doğrudan bağlılar"
