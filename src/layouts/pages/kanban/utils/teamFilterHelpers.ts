@@ -57,15 +57,19 @@ export const resolveEffectiveDepartmentFilter = (
 export const buildUniqueAssignees = (
   users: DepartmentUserLike[],
   tasks: TaskAssigneeLike[],
-  departmentFilter: string
+  departmentFilter: string,
+  /** When set (self + descendants), users in any matching department name are kept. */
+  departmentMatchNames?: Set<string> | null
 ): Array<{ id: string; name: string }> => {
   const byId = new Map<string, string>();
+  const matchNames =
+    departmentMatchNames ??
+    (departmentFilter !== "All" ? new Set([departmentFilter]) : null);
 
   for (const user of users) {
     if (!user.id) continue;
-    if (departmentFilter !== "All" && user.departmentText?.trim() !== departmentFilter) {
-      continue;
-    }
+    const dept = user.departmentText?.trim() ?? "";
+    if (matchNames && !matchNames.has(dept)) continue;
     const name = `${user.firstName ?? ""} ${user.lastName ?? ""}`.trim();
     if (name) byId.set(user.id, name);
   }
@@ -75,13 +79,30 @@ export const buildUniqueAssignees = (
     const id = task.AssigneeId?.trim();
     const name = task.Assignee?.trim();
     if (!id || !name || byId.has(id)) continue;
-    if (departmentFilter !== "All") continue;
+    if (matchNames) continue;
     byId.set(id, name);
   }
 
   return Array.from(byId.entries())
     .map(([id, name]) => ({ id, name }))
     .sort((a, b) => a.name.localeCompare(b.name, "tr"));
+};
+
+/** Collect assignee user ids for one or more department names. */
+export const collectUserIdsForDepartments = (
+  departmentUserMap: Map<string, string[]>,
+  departmentNames: Iterable<string>
+): string[] => {
+  const ids: string[] = [];
+  const seen = new Set<string>();
+  for (const name of departmentNames) {
+    for (const id of departmentUserMap.get(name) ?? []) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+      ids.push(id);
+    }
+  }
+  return ids;
 };
 
 export const resolveSelectedTeamRadio = (
