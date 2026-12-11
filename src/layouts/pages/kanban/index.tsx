@@ -40,6 +40,7 @@ import {
   buildUniqueAssignees,
   collectUserIdsForDepartments,
   countUniqueAssignees,
+  filterActiveKanbanUsers,
   mergeUsersById,
   resolveEffectiveDepartmentFilter,
   resolveSelectedTeamRadio,
@@ -825,20 +826,22 @@ function KanbanPage() {
     return teamScopeRes.data ?? [];
   };
 
-  /** Atama havuzu — admin için tüm kullanıcılar (görev oluşturma / Herkes filtresi) */
+  /** Atama havuzu — admin için tüm aktif kullanıcılar (görev oluşturma / Herkes filtresi) */
   const loadAssigneePool = async (): Promise<UserAppDtoWithoutPhoto[]> => {
     const kanbanApi = new KanbanApi(getConfiguration());
     const [poolRes, departmentUsers] = await Promise.all([
       kanbanApi.apiKanbanGetUsersByAdminAndManagerGet(),
       loadDepartmentCalendarUsers(),
     ]);
-    return mergeUsersById(poolRes.data ?? [], departmentUsers);
+    // Pasif (isBlocked): never in assignee pool / Herkes roster / pickers.
+    return filterActiveKanbanUsers(mergeUsersById(poolRes.data ?? [], departmentUsers));
   };
 
   const fetchUsers = async (withBusy = true, depth: 1 | 2 = ekibimTeamDepthRef.current) => {
     try {
       if (withBusy) dispatchBusy({ isBusy: true });
-      const [pool, team] = await Promise.all([loadAssigneePool(), loadEkibimTeamUsers(depth)]);
+      const [pool, teamRaw] = await Promise.all([loadAssigneePool(), loadEkibimTeamUsers(depth)]);
+      const team = filterActiveKanbanUsers(teamRaw);
       assigneeDataRef.current = pool;
       ekibimTeamUsersRef.current = team;
       setAssigneeData(pool);
@@ -860,15 +863,27 @@ function KanbanPage() {
   ): Promise<KanbanTasksListDtoFixed[]> => {
     const api = new KanbanApi(getConfiguration());
 
+    const notePassiveUnassigned = (headers: Record<string, unknown> | undefined) => {
+      const raw =
+        headers?.["x-kanban-open-unassigned-from-passive"] ??
+        headers?.["X-Kanban-Open-Unassigned-From-Passive"];
+      if (raw == null || raw === "") return;
+      console.info(
+        `[Kanban] Open tasks shown as Atanmamış (assignee isBlocked/Pasif): ${String(raw)}`
+      );
+    };
+
     // Ekibim: depth-limited backend team scope (default 1).
     if (radio === 2) {
       const teamRes = await api.apiKanbanGet(2, projectId, {
         params: { teamDepth: depth },
       });
+      notePassiveUnassigned(teamRes.headers as Record<string, unknown> | undefined);
       return (teamRes.data ?? []).map((item) => mapKanbanItem(item));
     }
 
     const response = await api.apiKanbanGet(radio, projectId);
+    notePassiveUnassigned(response.headers as Record<string, unknown> | undefined);
     return (response.data ?? []).map((item) => mapKanbanItem(item));
   };
 
@@ -1220,7 +1235,9 @@ function KanbanPage() {
     if (priority !== "All") {
       filtered = filtered.filter((item) => item.Priority === priority);
     }
-    if (assigneeId !== "All") {
+    if (assigneeId === "__unassigned__") {
+      filtered = filtered.filter((item) => !item.AssigneeId?.trim());
+    } else if (assigneeId !== "All") {
       filtered = filtered.filter((item) => item.AssigneeId === assigneeId);
     }
     if (projectFilter === "__no_project__") {

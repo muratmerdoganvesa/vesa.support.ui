@@ -354,10 +354,13 @@ const KanbanTaskDialog = ({
 
   const assigneeOptions = useMemo<SearchComboboxOption[]>(
     () =>
-      assigneeData.map((u) => {
-        const name = `${u.firstName ?? ""} ${u.lastName ?? ""}`.trim() || "Bilinmeyen";
-        return { value: u.id ?? "", label: name, meta: u.userName ?? "" };
-      }).filter((o) => o.value),
+      assigneeData
+        .filter((u) => u.isBlocked !== true)
+        .map((u) => {
+          const name = `${u.firstName ?? ""} ${u.lastName ?? ""}`.trim() || "Bilinmeyen";
+          return { value: u.id ?? "", label: name, meta: u.userName ?? "" };
+        })
+        .filter((o) => o.value),
     [assigneeData]
   );
 
