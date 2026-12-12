@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React from "react";
 import { MessageBox as UI5MessageBox, MessageBoxAction, Title } from "@ui5/webcomponents-react";
 import { ThemingParameters } from "@ui5/webcomponents-react-base";
 import "./index.css";
@@ -35,11 +35,14 @@ function MessageBox({
   mspClientId,
   customerRefName,
 }: MessageBoxProps) {
-  useEffect(() => {
-    if (numberManDay == null || numberManDay == 0) {
-      numberManDay = lastnumberManDay;
-    }
-  }, []);
+  // Gösterilen değer submit edilen değerle aynı kaynaktan gelsin (0 = henüz yüklenmedi / geçersiz)
+  const displayedManDay =
+    numberManDay != null && numberManDay !== 0
+      ? numberManDay
+      : lastnumberManDay != null && lastnumberManDay !== 0
+        ? lastnumberManDay
+        : "";
+
   return (
     <UI5MessageBox
       open={isQuestionmessageBoxOpen}
@@ -106,11 +109,14 @@ function MessageBox({
               <span style={contentStyle}>Adam/Gün</span>
               <Input
                 disabled={canEditManDay}
-                value={numberManDay ?? ""}
+                value={displayedManDay}
                 onChange={(e) => setNumberManDay?.(Number(e.target.value))}
                 type="number"
                 placeholder="Adam/Gün giriniz"
                 className="mb-3"
+                step="any"
+                min={0}
+                aria-label="Adam/Gün"
                 onKeyDown={(e) => {
                   if (e.key === "e" || e.key === "E") e.preventDefault();
                 }}
