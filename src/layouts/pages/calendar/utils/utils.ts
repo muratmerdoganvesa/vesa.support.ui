@@ -135,3 +135,163 @@ export const collectAndStripUserPhotos = <T extends { id?: string | null; photo?
   });
   return { users: stripped, photos };
 };
+
+export const PERCENTAGE_OPTIONS = [
+  { id: 1, description: "%25", color: "#10B981" },
+  { id: 2, description: "%50", color: "#EAB308" },
+  { id: 3, description: "%75", color: "#F59E0B" },
+  { id: 4, description: "%100", color: "#EF4444" },
+] as const;
+
+export const getTaskColor = (percentage: number | string | null | undefined): string => {
+  const percentValue = Number(percentage);
+  if (Number.isNaN(percentValue)) return "#4F46E5";
+  if (percentValue < 25) return "#10B981";
+  if (percentValue < 50) return "#EAB308";
+  if (percentValue < 75) return "#F59E0B";
+  if (percentValue <= 100) return "#EF4444";
+  return "#4F46E5";
+};
+
+export const mapPercentageToDensity = (percentage: string | number | null | undefined): number => {
+  const value = Number(percentage);
+  if (!Number.isFinite(value) || value <= 0) return 0;
+  if (value <= 25) return 1;
+  if (value <= 50) return 2;
+  if (value <= 99) return 3;
+  return 4;
+};
+
+/** Returns ISO 8601 week number and ISO week-year for a given local date. */
+export const getIsoWeekInfo = (date: Date = new Date()): { week: number; year: number } => {
+  const local = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const dayNum = local.getDay() === 0 ? 7 : local.getDay();
+  const thursday = new Date(local);
+  thursday.setDate(local.getDate() + (4 - dayNum));
+  const isoYear = thursday.getFullYear();
+  // Jan 4 is always in ISO week 1 of isoYear.
+  const jan4 = new Date(isoYear, 0, 4);
+  const jan4DayNum = jan4.getDay() === 0 ? 7 : jan4.getDay();
+  const week1Thursday = new Date(jan4);
+  week1Thursday.setDate(jan4.getDate() + (4 - jan4DayNum));
+  const diff = thursday.getTime() - week1Thursday.getTime();
+  const week = 1 + Math.round(diff / (7 * 24 * 60 * 60 * 1000));
+  return { week, year: isoYear };
+};
+
+/** Shifts an ISO week by `delta` weeks, rolling across 52/53-week years accurately. */
+export const shiftIsoWeek = (
+  week: number,
+  year: number,
+  delta: number
+): { week: number; year: number } => {
+  const { startDate } = getDateRangeFromWeek(week, year);
+  const [y, m, d] = startDate.split("-").map(Number);
+  const target = new Date(y, m - 1, d + delta * 7);
+  return getIsoWeekInfo(target);
+};
+
+export type DayColumnKey =
+  | "monday"
+  | "tuesday"
+  | "wednesday"
+  | "thursday"
+  | "friday"
+  | "saturday"
+  | "sunday";
+
+export interface WeekDayColumn {
+  key: DayColumnKey;
+  label: string;
+  shortLabel: string;
+  dateLabel: string;
+  isoDate: string;
+  isWeekend: boolean;
+  isToday: boolean;
+}
+
+const DAY_META: Array<{ key: DayColumnKey; label: string; shortLabel: string; isWeekend: boolean }> = [
+  { key: "monday", label: "Pazartesi", shortLabel: "Pzt", isWeekend: false },
+  { key: "tuesday", label: "Salı", shortLabel: "Sal", isWeekend: false },
+  { key: "wednesday", label: "Çarşamba", shortLabel: "Çar", isWeekend: false },
+  { key: "thursday", label: "Perşembe", shortLabel: "Per", isWeekend: false },
+  { key: "friday", label: "Cuma", shortLabel: "Cum", isWeekend: false },
+  { key: "saturday", label: "Cumartesi", shortLabel: "Cmt", isWeekend: true },
+  { key: "sunday", label: "Pazar", shortLabel: "Paz", isWeekend: true },
+];
+
+const TR_MONTHS_SHORT = [
+  "Oca", "Şub", "Mar", "Nis", "May", "Haz",
+  "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara",
+];
+
+/** Builds the 7 day column headers with formatted dates and today indicator for an ISO week. */
+export const getWeekDayDates = (
+  week: number,
+  year: number,
+  todayStr: string = getCurrentDate()
+): WeekDayColumn[] => {
+  if (!week || !year || week < 1 || week > 53) {
+    return DAY_META.map((meta) => ({
+      ...meta,
+      dateLabel: "",
+      isoDate: "",
+      isToday: false,
+    }));
+  }
+  const { startDate } = getDateRangeFromWeek(week, year);
+  const [y, m, d] = startDate.split("-").map(Number);
+
+  return DAY_META.map((meta, index) => {
+    const date = new Date(y, m - 1, d + index);
+    const yyyy = date.getFullYear();
+    const mm = String(date.getMonth() + 1).padStart(2, "0");
+    const dd = String(date.getDate()).padStart(2, "0");
+    const isoDate = `${yyyy}-${mm}-${dd}`;
+    const dateLabel = `${date.getDate()} ${TR_MONTHS_SHORT[date.getMonth()]}`;
+    return {
+      ...meta,
+      dateLabel,
+      isoDate,
+      isToday: isoDate === todayStr,
+    };
+  });
+};
+
+export interface IndexedLeavesAndHolidays<TLeave = any, THoliday = any> {
+  holidayByDay: Map<string, THoliday>;
+  leaveByEmailAndDay: Map<string, TLeave>;
+}
+
+/** Pre-indexes weekly holidays and employee leaves for O(1) table cell lookups. */
+export const indexLeavesAndHolidays = <
+  TLeave extends { dayOfWeek?: string | null; mail?: string | null },
+  THoliday extends { dayOfWeek?: string | null }
+>(data?: {
+  leaves?: TLeave[] | null;
+  holidays?: THoliday[] | null;
+}): IndexedLeavesAndHolidays<TLeave, THoliday> => {
+  const holidayByDay = new Map<string, THoliday>();
+  const leaveByEmailAndDay = new Map<string, TLeave>();
+
+  if (data?.holidays) {
+    for (const holiday of data.holidays) {
+      if (holiday?.dayOfWeek && !holidayByDay.has(holiday.dayOfWeek)) {
+        holidayByDay.set(holiday.dayOfWeek, holiday);
+      }
+    }
+  }
+
+  if (data?.leaves) {
+    for (const leave of data.leaves) {
+      if (leave?.dayOfWeek && leave?.mail) {
+        const key = `${leave.mail.toLowerCase()}|${leave.dayOfWeek}`;
+        if (!leaveByEmailAndDay.has(key)) {
+          leaveByEmailAndDay.set(key, leave);
+        }
+      }
+    }
+  }
+
+  return { holidayByDay, leaveByEmailAndDay };
+};
