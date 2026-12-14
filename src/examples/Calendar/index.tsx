@@ -1,13 +1,9 @@
-// @fullcalendar components
+import React, { useMemo } from "react";
 import FullCalendar from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/daygrid";
 import timeGridPlugin from "@fullcalendar/timegrid";
 import interactionPlugin from "@fullcalendar/interaction";
-
-// Custom CalendarRoot (FullCalendar CSS overrides)
 import CalendarRoot from "examples/Calendar/CalendarRoot";
-
-// ─── Types ────────────────────────────────────────────────────────────────────
 
 interface Props {
   header?: {
@@ -17,47 +13,64 @@ interface Props {
   [key: string]: any;
 }
 
-// ─── Component ────────────────────────────────────────────────────────────────
+const VALID_CLASS_NAMES = new Set([
+  "primary",
+  "secondary",
+  "info",
+  "success",
+  "warning",
+  "error",
+  "light",
+  "dark",
+]);
 
-function Calendar({ header, ...rest }: Props): JSX.Element {
-  const validClassNames = [
-    "primary",
-    "secondary",
-    "info",
-    "success",
-    "warning",
-    "error",
-    "light",
-    "dark",
-  ];
+const CALENDAR_PLUGINS = [dayGridPlugin, timeGridPlugin, interactionPlugin];
 
-  const events = rest.events
-    ? rest.events.map((el: any) => ({
-        ...el,
-        className: validClassNames.find((item) => item === el.className)
-          ? `event-${el.className}`
-          : "event-info",
-      }))
-    : [];
+const DEFAULT_VIEWS = {
+  dayGridMonth: {
+    titleFormat: { year: "numeric" as const, month: "long" as const },
+    displayEventEnd: false,
+  },
+  dayGridWeek: {
+    titleFormat: { year: "numeric" as const, month: "short" as const, day: "2-digit" as const },
+    displayEventEnd: false,
+  },
+  timeGridWeek: {
+    titleFormat: { year: "numeric" as const, month: "short" as const, day: "2-digit" as const },
+    displayEventEnd: false,
+    slotLabelFormat: {
+      hour: "2-digit" as const,
+      minute: "2-digit" as const,
+    },
+  },
+};
+
+const Calendar = React.memo(function Calendar({ header, events: rawEvents, ...rest }: Props): JSX.Element {
+  const events = useMemo(() => {
+    if (!rawEvents) return [];
+    return rawEvents.map((el: any) => ({
+      ...el,
+      className: VALID_CLASS_NAMES.has(el.className) ? `event-${el.className}` : "event-info",
+    }));
+  }, [rawEvents]);
 
   return (
-    <div className="bg-white rounded-xl border border-slate-200 shadow-sm h-full overflow-hidden flex flex-col [&_.fc-toolbar]:rounded-none">
+    <div className="flex h-full flex-col overflow-hidden rounded-xl border border-border/70 bg-card shadow-sm [&_.fc-toolbar]:rounded-none">
       {(header?.title || header?.date) && (
-        <div className="px-5 pt-4 pb-1 shrink-0">
+        <div className="shrink-0 px-5 pt-4 pb-1">
           {header?.title && (
-            <h6 className="text-sm font-semibold text-slate-800 capitalize leading-tight">
+            <h6 className="text-sm font-semibold capitalize leading-tight text-foreground">
               {header.title}
             </h6>
           )}
           {header?.date && (
-            <p className="text-xs text-slate-500 mt-0.5">{header.date}</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">{header.date}</p>
           )}
         </div>
       )}
 
-      <CalendarRoot ownerState={{ darkMode: false }} className="flex-1 min-h-0">
+      <CalendarRoot ownerState={{ darkMode: false }} className="min-h-0 flex-1">
         <FullCalendar
-          {...rest}
           locale="tr"
           displayEventTime={true}
           displayEventEnd={true}
@@ -68,38 +81,18 @@ function Calendar({ header, ...rest }: Props): JSX.Element {
           progressiveEventRendering={true}
           weekText="Hafta "
           lazyFetching={true}
-          views={{
-            dayGridMonth: {
-              titleFormat: { year: "numeric", month: "long" },
-              displayEventEnd: false,
-            },
-            timeGridWeek: {
-              titleFormat: { year: "numeric", month: "short", day: "2-digit" },
-              displayEventEnd: false,
-              slotLabelFormat: {
-                hour: "2-digit",
-                minute: "2-digit",
-              },
-            },
-          }}
+          views={DEFAULT_VIEWS}
           nextDayThreshold="00:00:00"
           handleWindowResize={true}
           windowResizeDelay={100}
-          plugins={[dayGridPlugin, timeGridPlugin, interactionPlugin]}
-          events={events}
           height="100%"
+          {...rest}
+          plugins={CALENDAR_PLUGINS}
+          events={events}
         />
       </CalendarRoot>
     </div>
   );
-}
-
-// Declaring default props for Calendar
-Calendar.defaultProps = {
-  header: {
-    title: "",
-    date: "",
-  },
-};
+});
 
 export default Calendar;

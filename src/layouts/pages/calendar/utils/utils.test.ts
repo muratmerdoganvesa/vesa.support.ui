@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   collectAndStripUserPhotos,
   getFallbackVisibleMonths,
+  getIsoWeekInfo,
   getMonthsCoveringRange,
+  getWeekDayDates,
+  indexLeavesAndHolidays,
+  mapPercentageToDensity,
+  shiftIsoWeek,
   toJpegDataUrl,
 } from "./utils";
 
@@ -70,5 +75,57 @@ describe("collectAndStripUserPhotos", () => {
 
   it("keeps existing data URLs as-is", () => {
     expect(toJpegDataUrl("data:image/png;base64,BB")).toBe("data:image/png;base64,BB");
+  });
+});
+
+describe("ISO week helpers", () => {
+  it("computes ISO week and year accurately", () => {
+    // Monday 14 Dec 2026 is ISO week 51 of 2026
+    expect(getIsoWeekInfo(new Date(2026, 11, 14))).toEqual({ week: 51, year: 2026 });
+  });
+
+  it("rolls across 53-week and 52-week year boundaries", () => {
+    // 2026 has 53 ISO weeks
+    expect(shiftIsoWeek(53, 2026, 1)).toEqual({ week: 1, year: 2027 });
+    expect(shiftIsoWeek(1, 2027, -1)).toEqual({ week: 53, year: 2026 });
+    expect(shiftIsoWeek(1, 2026, -1)).toEqual({ week: 52, year: 2025 });
+  });
+
+  it("builds 7 day columns with Turkish short dates and today highlight", () => {
+    const days = getWeekDayDates(51, 2026, "2026-12-14");
+    expect(days).toHaveLength(7);
+    expect(days[0]).toMatchObject({
+      key: "monday",
+      isoDate: "2026-12-14",
+      dateLabel: "14 Ara",
+      isToday: true,
+      isWeekend: false,
+    });
+    expect(days[5]).toMatchObject({ key: "saturday", isWeekend: true, isToday: false });
+    expect(days[6]).toMatchObject({ key: "sunday", isoDate: "2026-12-20", isWeekend: true });
+  });
+});
+
+describe("indexLeavesAndHolidays", () => {
+  it("indexes holidays by dayOfWeek and leaves by lowercased email + dayOfWeek", () => {
+    const indexed = indexLeavesAndHolidays({
+      holidays: [{ dayOfWeek: "monday", resmi_Tatil: "Resmi Tatil" }],
+      leaves: [{ dayOfWeek: "tuesday", mail: "Ali.Veli@Vesa.com", atext: "Yıllık İzin" }],
+    });
+
+    expect(indexed.holidayByDay.get("monday")?.resmi_Tatil).toBe("Resmi Tatil");
+    expect(indexed.leaveByEmailAndDay.get("ali.veli@vesa.com|tuesday")?.atext).toBe("Yıllık İzin");
+    expect(indexed.leaveByEmailAndDay.get("other@vesa.com|tuesday")).toBeUndefined();
+  });
+});
+
+describe("mapPercentageToDensity", () => {
+  it("maps percentage values to density buckets 0..4", () => {
+    expect(mapPercentageToDensity(0)).toBe(0);
+    expect(mapPercentageToDensity("25")).toBe(1);
+    expect(mapPercentageToDensity(50)).toBe(2);
+    expect(mapPercentageToDensity(75)).toBe(3);
+    expect(mapPercentageToDensity(100)).toBe(4);
+    expect(mapPercentageToDensity(null)).toBe(0);
   });
 });

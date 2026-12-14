@@ -1,48 +1,36 @@
 ﻿import {
-  Configuration,
   TicketDepartmensListDto,
-  TicketDepartmentsApi,
-  TicketTeamApi,
-  TicketTeamListDto,
-  TicketTeamUserAppInsertDto,
-  UserApi,
   UserApp,
   UserCalendarApi,
 } from "api/generated";
 import getConfiguration from "confiuration";
 import { useBusy } from "layouts/pages/hooks/useBusy";
 import { useAlert } from "layouts/pages/hooks/useAlert";
-import React, { useEffect, useState, useMemo, useRef } from "react";
-import { useNavigate } from "react-router-dom";
-import { getDateRangeFromWeek } from "../../utils/utils";
-import { fetchTeamData } from "layouts/pages/queryBuild/controller/custom/apiCalls";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  SlidersHorizontal,
-  ChevronUp,
-  ChevronDown,
-  Building2,
+  collectAndStripUserPhotos,
+  getDateRangeFromWeek,
+  getUserInitials,
+  PERCENTAGE_OPTIONS,
+} from "../../utils/utils";
+import {
   BarChart2,
-  CalendarRange,
+  Building2,
   Calendar,
+  CalendarRange,
+  ChevronDown,
+  ChevronUp,
+  Info,
+  Percent,
+  RefreshCw,
+  SlidersHorizontal,
   User,
   Users,
-  Percent,
-  Info,
-  RefreshCw,
-  Search,
   X,
-  Check,
 } from "lucide-react";
 import { Button } from "components/ui/button";
 import { cn } from "lib/utils";
-
-// ─── Types ────────────────────────────────────────────────────────────────────
-
-interface FilterCalendarProps {
-  initialWeek?: number;
-  initialYear?: number;
-  onFilterApply?: (filterData: filterData) => void;
-}
+import { CalendarMultiSelect, CalendarSearchableSelect } from "../CalendarSelects";
 
 export interface filterData {
   selectedUsers: UserApp[];
@@ -57,298 +45,27 @@ export interface filterData {
   endDate?: string;
 }
 
-// ─── Shared helper ────────────────────────────────────────────────────────────
-
-const getInitials = (first?: string, last?: string) =>
-  `${first?.[0] ?? ""}${last?.[0] ?? ""}`.toUpperCase() || "?";
-
-// ─── SearchableSelect (single) ────────────────────────────────────────────────
-
-interface SelectOption {
-  id?: any;
-  [key: string]: any;
+interface FilterCalendarProps {
+  initialWeek?: number;
+  initialYear?: number;
+  hasPerm: boolean;
+  isManager: boolean;
+  authReady: boolean;
+  departmentData: TicketDepartmensListDto[];
+  levelData: any[];
+  userDepartment: TicketDepartmensListDto | null;
+  onFilterApply?: (filterData: filterData) => void;
 }
 
-interface SearchableSelectProps<T extends SelectOption> {
-  options: T[];
-  value: T | null | undefined;
-  onChange: (val: T | null) => void;
-  getLabel: (item: T) => string;
-  placeholder?: string;
-  label?: string;
-  disabled?: boolean;
-  icon?: React.ReactNode;
-}
-
-function SearchableSelect<T extends SelectOption>({
-  options,
-  value,
-  onChange,
-  getLabel,
-  placeholder = "Seçiniz...",
-  label,
-  disabled = false,
-  icon,
-}: SearchableSelectProps<T>) {
-  const [open, setOpen] = useState(false);
-  const [search, setSearch] = useState("");
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const handleOutside = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) {
-        setOpen(false);
-        setSearch("");
-      }
-    };
-    document.addEventListener("mousedown", handleOutside);
-    return () => document.removeEventListener("mousedown", handleOutside);
-  }, []);
-
-  const filtered = useMemo(
-    () => options.filter((o) => getLabel(o).toLowerCase().includes(search.toLowerCase())),
-    [options, search]
-  );
-
-  return (
-    <div ref={ref} className="relative w-full">
-      {label && (
-        <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">
-          {label}
-        </label>
-      )}
-      <button
-        type="button"
-        disabled={disabled}
-        onClick={() => !disabled && setOpen((o) => !o)}
-        className={cn(
-          "w-full h-9 flex items-center justify-between gap-2 px-3 border rounded-lg bg-white text-sm text-left focus:outline-none transition-all",
-          disabled
-            ? "border-slate-100 bg-slate-50 text-slate-400 cursor-not-allowed"
-            : "border-slate-200 hover:border-slate-300 focus:ring-2 focus:ring-indigo-100 focus:border-indigo-400 cursor-pointer"
-        )}
-      >
-        <span className="flex items-center gap-2 min-w-0">
-          {icon && <span className="text-slate-400 shrink-0">{icon}</span>}
-          <span className={cn("truncate text-sm", value ? "text-slate-700" : "text-slate-400 text-xs")}>
-            {value ? getLabel(value) : placeholder}
-          </span>
-        </span>
-        <div className="flex items-center gap-1 shrink-0">
-          {value && !disabled && (
-            <button
-              type="button"
-              onClick={(e) => { e.stopPropagation(); onChange(null); }}
-              className="text-slate-400 hover:text-slate-600"
-            >
-              <X className="w-3 h-3" />
-            </button>
-          )}
-          <ChevronDown className={cn("w-3.5 h-3.5 text-slate-400 transition-transform", open && "rotate-180")} />
-        </div>
-      </button>
-
-      {open && (
-        <div className="absolute z-50 mt-1 w-full bg-white border border-slate-200 rounded-lg shadow-lg overflow-hidden">
-          <div className="p-2 border-b border-slate-100">
-            <div className="relative">
-              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 pointer-events-none" />
-              <input
-                autoFocus
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Ara..."
-                className="w-full h-8 pl-8 pr-3 text-xs border border-slate-200 rounded-md focus:outline-none focus:ring-1 focus:ring-indigo-300 focus:border-indigo-400 transition-all"
-              />
-            </div>
-          </div>
-          <ul className="max-h-48 overflow-y-auto py-1">
-            {filtered.length === 0 ? (
-              <li className="px-3 py-4 text-xs text-center text-slate-400">Sonuç bulunamadı</li>
-            ) : (
-              filtered.map((opt, idx) => (
-                <li key={opt.id ?? idx}>
-                  <button
-                    type="button"
-                    onClick={() => { onChange(opt); setOpen(false); setSearch(""); }}
-                    className={cn(
-                      "w-full flex items-center gap-2 px-3 py-2 text-xs text-left transition-colors",
-                      value?.id === opt.id
-                        ? "bg-indigo-50 text-indigo-700"
-                        : "text-slate-700 hover:bg-slate-50"
-                    )}
-                  >
-                    {value?.id === opt.id && <Check className="w-3 h-3 shrink-0" />}
-                    {getLabel(opt)}
-                  </button>
-                </li>
-              ))
-            )}
-          </ul>
-        </div>
-      )}
-    </div>
-  );
-}
-
-// ─── MultiSelectField ─────────────────────────────────────────────────────────
-
-interface MultiSelectFieldProps<T extends SelectOption> {
-  options: T[];
-  value: T[];
-  onChange: (items: T[]) => void;
-  getLabel: (item: T) => string;
-  renderOption?: (item: T, selected: boolean) => React.ReactNode;
-  renderChip?: (item: T, onRemove: () => void) => React.ReactNode;
-  placeholder?: string;
-  label?: string;
-  disabled?: boolean;
-  icon?: React.ReactNode;
-}
-
-function MultiSelectField<T extends SelectOption>({
-  options,
-  value,
-  onChange,
-  getLabel,
-  renderOption,
-  renderChip,
-  placeholder = "Seçiniz...",
-  label,
-  disabled = false,
-  icon,
-}: MultiSelectFieldProps<T>) {
-  const [open, setOpen] = useState(false);
-  const [search, setSearch] = useState("");
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const handleOutside = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) {
-        setOpen(false);
-        setSearch("");
-      }
-    };
-    document.addEventListener("mousedown", handleOutside);
-    return () => document.removeEventListener("mousedown", handleOutside);
-  }, []);
-
-  const isSelected = (opt: T) => value.some((v) => v.id === opt.id);
-
-  const handleToggle = (opt: T) => {
-    if (isSelected(opt)) {
-      onChange(value.filter((v) => v.id !== opt.id));
-    } else {
-      onChange([...value, opt]);
-    }
-  };
-
-  const filtered = useMemo(
-    () => options.filter((o) => getLabel(o).toLowerCase().includes(search.toLowerCase())),
-    [options, search]
-  );
-
-  return (
-    <div ref={ref} className="relative w-full">
-      {label && (
-        <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">
-          {label}
-        </label>
-      )}
-
-      {/* Trigger area */}
-      <div
-        onClick={() => !disabled && setOpen((o) => !o)}
-        className={cn(
-          "min-h-9 w-full flex items-center flex-wrap gap-1.5 px-3 py-1.5 border rounded-lg bg-white text-sm transition-all",
-          disabled
-            ? "border-slate-100 bg-slate-50 cursor-not-allowed"
-            : "border-slate-200 hover:border-slate-300 cursor-pointer"
-        )}
-      >
-        {icon && value.length === 0 && (
-          <span className="text-slate-400 shrink-0">{icon}</span>
-        )}
-        {value.length === 0 ? (
-          <span className="text-slate-400 text-xs">{placeholder}</span>
-        ) : (
-          value.map((item, i) =>
-            renderChip ? (
-              renderChip(item, () => onChange(value.filter((v) => v.id !== item.id)))
-            ) : (
-              <span
-                key={item.id ?? i}
-                className="inline-flex items-center gap-1 px-2 py-0.5 bg-indigo-50 text-indigo-700 text-xs rounded-md border border-indigo-100"
-              >
-                {getLabel(item)}
-                {!disabled && (
-                  <button
-                    type="button"
-                    onClick={(e) => { e.stopPropagation(); onChange(value.filter((v) => v.id !== item.id)); }}
-                    className="text-indigo-400 hover:text-indigo-600"
-                  >
-                    <X className="w-2.5 h-2.5" />
-                  </button>
-                )}
-              </span>
-            )
-          )
-        )}
-        <ChevronDown className={cn("w-3.5 h-3.5 text-slate-400 ml-auto transition-transform", open && "rotate-180")} />
-      </div>
-
-      {open && (
-        <div className="absolute z-50 mt-1 w-full bg-white border border-slate-200 rounded-lg shadow-lg overflow-hidden">
-          <div className="p-2 border-b border-slate-100">
-            <div className="relative">
-              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 pointer-events-none" />
-              <input
-                autoFocus
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Ara..."
-                className="w-full h-8 pl-8 pr-3 text-xs border border-slate-200 rounded-md focus:outline-none focus:ring-1 focus:ring-indigo-300 focus:border-indigo-400 transition-all"
-              />
-            </div>
-          </div>
-          <ul className="max-h-52 overflow-y-auto py-1">
-            {filtered.length === 0 ? (
-              <li className="px-3 py-4 text-xs text-center text-slate-400">Sonuç bulunamadı</li>
-            ) : (
-              filtered.map((opt, idx) => {
-                const sel = isSelected(opt);
-                return (
-                  <li key={opt.id ?? idx}>
-                    <button
-                      type="button"
-                      onClick={() => handleToggle(opt)}
-                      className={cn(
-                        "w-full flex items-center gap-2 px-3 py-2 text-xs text-left transition-colors",
-                        sel ? "bg-indigo-50 text-indigo-700" : "text-slate-700 hover:bg-slate-50"
-                      )}
-                    >
-                      <span
-                        className={cn(
-                          "w-3.5 h-3.5 shrink-0 rounded border flex items-center justify-center transition-colors",
-                          sel ? "bg-indigo-600 border-indigo-600" : "border-slate-300 bg-white"
-                        )}
-                      >
-                        {sel && <Check className="w-2.5 h-2.5 text-white" />}
-                      </span>
-                      {renderOption ? renderOption(opt, sel) : <span>{getLabel(opt)}</span>}
-                    </button>
-                  </li>
-                );
-              })
-            )}
-          </ul>
-        </div>
-      )}
-    </div>
-  );
-}
-
-// ─── Field label ──────────────────────────────────────────────────────────────
+const DAY_OPTIONS = [
+  { id: 0, description: "Pazartesi" },
+  { id: 1, description: "Salı" },
+  { id: 2, description: "Çarşamba" },
+  { id: 3, description: "Perşembe" },
+  { id: 4, description: "Cuma" },
+  { id: 5, description: "Cumartesi" },
+  { id: 6, description: "Pazar" },
+];
 
 const FieldLabel = ({
   children,
@@ -357,13 +74,11 @@ const FieldLabel = ({
   children: React.ReactNode;
   icon?: React.ReactNode;
 }) => (
-  <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">
-    {icon && <span className="text-slate-400">{icon}</span>}
+  <label className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+    {icon && <span className="text-muted-foreground/80">{icon}</span>}
     {children}
   </label>
 );
-
-// ─── Stat row ─────────────────────────────────────────────────────────────────
 
 const StatRow = ({
   icon,
@@ -374,31 +89,34 @@ const StatRow = ({
   label: string;
   value: string;
 }) => (
-  <div className="flex items-start gap-2 text-xs text-slate-500">
-    <span className="text-blue-400 mt-0.5 shrink-0">{icon}</span>
+  <div className="flex items-start gap-2 text-xs text-muted-foreground">
+    <span className="mt-0.5 shrink-0 text-indigo-500">{icon}</span>
     <span>
-      {label}:{" "}
-      <strong className="text-slate-700 font-semibold">{value}</strong>
+      {label}: <strong className="font-semibold text-foreground">{value}</strong>
     </span>
   </div>
 );
 
-// ─── Component ────────────────────────────────────────────────────────────────
-
-function FilterCalendar({ initialWeek, initialYear, onFilterApply }: FilterCalendarProps) {
-  const navigate = useNavigate();
+function FilterCalendar({
+  initialWeek,
+  initialYear,
+  hasPerm,
+  isManager,
+  authReady,
+  departmentData,
+  levelData,
+  userDepartment,
+  onFilterApply,
+}: FilterCalendarProps) {
   const dispatchBusy = useBusy();
   const dispatchAlert = useAlert();
   const hasInitialAppliedRef = useRef(false);
 
-  const [departmentData, setDepartmentData] = useState<TicketDepartmensListDto[]>([]);
   const [selectedDepartment, setSelectedDepartment] = useState<TicketDepartmensListDto | null>(null);
-  const [hasPerm, setHasPerm] = useState(false);
-  const [isManager, setIsManager] = useState(false);
   const [showFilter, setShowFilter] = useState(false);
-  const [levelData, setLevelData] = useState<any[]>([]);
   const [selectedLevel, setSelectedLevel] = useState<any | null>(null);
   const [teamUsers, setTeamUsers] = useState<UserApp[]>([]);
+  const [userPhotoById, setUserPhotoById] = useState<Record<string, string>>({});
   const [formData, setFormData] = useState<filterData>({
     selectedUsers: [],
     selectedDepartmentForm: "",
@@ -410,122 +128,73 @@ function FilterCalendar({ initialWeek, initialYear, onFilterApply }: FilterCalen
     showAll: false,
   });
 
-  // ── Static options ─────────────────────────────────────────────────────────
-
-  const dayOptions = [
-    { id: 0, description: "Pazartesi" },
-    { id: 1, description: "Salı" },
-    { id: 2, description: "Çarşamba" },
-    { id: 3, description: "Perşembe" },
-    { id: 4, description: "Cuma" },
-    { id: 5, description: "Cumartesi" },
-    { id: 6, description: "Pazar" },
-  ];
-
-  const percentageOptions = [
-    { id: 1, description: "%25", color: "#10B981" },
-    { id: 2, description: "%50", color: "#f4e218" },
-    { id: 3, description: "%75", color: "#f69c09" },
-    { id: 4, description: "%100", color: "#EF4444" },
-  ];
-
-  // ── Derived ────────────────────────────────────────────────────────────────
-
-  const dateRange = useMemo(() => {
-    if (formData.week && formData.year) {
-      const weekNum = parseInt(formData.week as string);
-      const yearNum = parseInt(formData.year as string);
-      if (!isNaN(weekNum) && !isNaN(yearNum) && weekNum >= 1 && weekNum <= 53) {
-        const { startDate, endDate } = getDateRangeFromWeek(weekNum, yearNum);
-        const fmt = (d: Date) =>
-          `${d.getDate().toString().padStart(2, "0")}.${(d.getMonth() + 1)
-            .toString()
-            .padStart(2, "0")}.${d.getFullYear()}`;
-        return `${fmt(new Date(startDate))} - ${fmt(new Date(endDate))}`;
-      }
+  // Sync department for non-admin users once bootstrap resolves
+  useEffect(() => {
+    if (authReady && !hasPerm && userDepartment) {
+      setSelectedDepartment(userDepartment);
     }
-    return null;
-  }, [formData.week, formData.year]);
+  }, [authReady, hasPerm, userDepartment]);
 
-  const selectedDayItems = dayOptions.filter((o) => formData.selectedDays.includes(o.id));
-  const selectedPercentageItems = percentageOptions.filter((o) =>
-    formData.selectedPercentage?.includes(o.id)
-  );
-
-  // ── Effects ────────────────────────────────────────────────────────────────
-
+  // Keep week/year synced when parent changes week via quick navigation
   useEffect(() => {
-    const fetchIsManager = async () => {
-      let conf = getConfiguration();
-      let api1 = new UserCalendarApi(conf);
-      const permData = await api1.apiUserCalendarCheckUserIsManagerGet();
-      setIsManager(permData.data.perm);
-    };
-    const fetchHasPerm = async () => {
-      let conf = getConfiguration();
-      let api1 = new UserCalendarApi(conf);
-      const permData = await api1.apiUserCalendarCheckOtherDeptpermGet();
-      setHasPerm(permData.data.perm);
-    };
-    fetchIsManager();
-    fetchHasPerm();
-  }, []);
-
-  useEffect(() => {
-    if (initialWeek) setFormData((prev) => ({ ...prev, week: initialWeek.toString() }));
-    if (initialYear) setFormData((prev) => ({ ...prev, year: initialYear.toString() }));
-    if (selectedDepartment)
-      setFormData((prev) => ({ ...prev, selectedDepartmentForm: selectedDepartment.id }));
+    setFormData((prev) => ({
+      ...prev,
+      week: initialWeek ? initialWeek.toString() : prev.week,
+      year: initialYear ? initialYear.toString() : prev.year,
+      selectedDepartmentForm: selectedDepartment?.id ?? prev.selectedDepartmentForm,
+    }));
   }, [initialWeek, initialYear, selectedDepartment]);
 
+  // Fetch team users when department or level changes
   useEffect(() => {
-    const fetchDepartmentData = async () => {
-      let conf = getConfiguration();
-      let api3 = new TicketDepartmentsApi(conf);
-      let response = await api3.apiTicketDepartmentsGetOnlyVesaDepartmentsGet();
-      setDepartmentData(response.data);
-      let api1 = new UserCalendarApi(conf);
-      const permData = await api1.apiUserCalendarCheckOtherDeptpermGet();
-      if (permData.data.perm == false) {
-        let api2 = new UserApi(conf);
-        let response = await api2.apiUserUserDepartmentGet();
-        setSelectedDepartment(response.data);
+    let cancelled = false;
+
+    const fetchTeamUsers = async () => {
+      if (!selectedDepartment && !selectedLevel) {
+        setTeamUsers([]);
+        return;
+      }
+      try {
+        dispatchBusy({ isBusy: true });
+        const conf = getConfiguration();
+        const api = new UserCalendarApi(conf);
+        const response = await api.apiUserCalendarGetUsersByDepartmentAndLevelGet(
+          selectedDepartment?.id,
+          selectedLevel?.id
+        );
+        if (cancelled) return;
+        const { users: lightUsers, photos } = collectAndStripUserPhotos(response.data ?? []);
+        if (Object.keys(photos).length > 0) {
+          setUserPhotoById((prev) => ({ ...prev, ...photos }));
+        }
+        setTeamUsers(lightUsers);
+        if (!hasPerm) {
+          setFormData((prev) => ({ ...prev, selectedUsers: lightUsers }));
+        }
+      } catch (error) {
+        console.error("Failed to fetch team users", error);
+        if (!cancelled) {
+          dispatchAlert({ message: "Ekip üyeleri yüklenirken bir hata oluştu", type: "Error" });
+        }
+      } finally {
+        if (!cancelled) {
+          dispatchBusy({ isBusy: false });
+        }
       }
     };
-    const fetchLevelData = async () => {
-      let conf = getConfiguration();
-      let api = new UserApi(conf);
-      let response = await api.apiUserUserLevelsGet();
-      setLevelData(response.data as any);
+
+    void fetchTeamUsers();
+    return () => {
+      cancelled = true;
     };
-    try {
-      dispatchBusy({ isBusy: true });
-      fetchDepartmentData();
-      fetchLevelData();
-    } catch (error) {
-      dispatchAlert({ message: "Hata oluştu", type: "Error" });
-    } finally {
-      dispatchBusy({ isBusy: false });
-    }
-  }, []);
+  }, [selectedDepartment, selectedLevel, hasPerm, dispatchBusy, dispatchAlert]);
 
-
-  useEffect(() => {
-    if (
-      hasPerm === false &&
-      isManager === true &&
-      formData.selectedLevelForm == null &&
-      formData.selectedUsers.length === 0 &&
-      teamUsers.length > 0
-    ) {
-      setFormData((prev) => ({ ...prev, selectedUsers: teamUsers }));
-    }
-  }, [hasPerm, isManager, formData.selectedLevelForm, formData.selectedUsers.length, teamUsers]);
-
+  // Auto-apply initial filter for non-admin users once their team users are loaded
   useEffect(() => {
     if (
       hasInitialAppliedRef.current ||
-      hasPerm !== false ||
+      !authReady ||
+      hasPerm ||
       !formData.week ||
       !formData.year ||
       formData.selectedUsers.length === 0 ||
@@ -534,75 +203,81 @@ function FilterCalendar({ initialWeek, initialYear, onFilterApply }: FilterCalen
       return;
     }
 
-    const weekNum = parseInt(formData.week as string);
-    const yearNum = parseInt(formData.year as string);
-    if (isNaN(weekNum) || isNaN(yearNum) || weekNum < 1 || weekNum > 53) {
+    const weekNum = parseInt(formData.week, 10);
+    const yearNum = parseInt(formData.year, 10);
+    if (Number.isNaN(weekNum) || Number.isNaN(yearNum) || weekNum < 1 || weekNum > 53) {
       return;
     }
 
     hasInitialAppliedRef.current = true;
     const { startDate, endDate } = getDateRangeFromWeek(weekNum, yearNum);
     onFilterApply({ ...formData, startDate, endDate });
-  }, [hasPerm, formData.week, formData.year, formData.selectedUsers.length, onFilterApply]);
+  }, [authReady, hasPerm, formData, onFilterApply]);
 
-  useEffect(() => {
-    const fetchTeamUsers = async () => {
-      if (selectedDepartment || selectedLevel) {
-        try {
-          dispatchBusy({ isBusy: true });
-          let conf = getConfiguration();
-          let api = new UserCalendarApi(conf);
-          let response = await api.apiUserCalendarGetUsersByDepartmentAndLevelGet(
-            selectedDepartment?.id,
-            selectedLevel?.id
-          );
-          setTeamUsers(response.data);
-          if (hasPerm == false) {
-            setFormData((prev) => ({ ...prev, selectedUsers: response.data }));
-          }
-        } catch (error) {
-          dispatchAlert({ message: "Hata oluştu", type: "Error" });
-        } finally {
-          dispatchBusy({ isBusy: false });
-        }
-      } else {
-        setTeamUsers([]);
-      }
+  const dateRange = useMemo(() => {
+    const weekNum = parseInt(formData.week, 10);
+    const yearNum = parseInt(formData.year, 10);
+    if (Number.isNaN(weekNum) || Number.isNaN(yearNum) || weekNum < 1 || weekNum > 53) {
+      return null;
+    }
+    const { startDate, endDate } = getDateRangeFromWeek(weekNum, yearNum);
+    const fmt = (iso: string) => {
+      const [y, m, d] = iso.split("-");
+      return `${d}.${m}.${y}`;
     };
-    fetchTeamUsers();
-  }, [selectedDepartment, selectedLevel]);
+    return `${fmt(startDate)} - ${fmt(endDate)}`;
+  }, [formData.week, formData.year]);
 
-  // ── Handlers ───────────────────────────────────────────────────────────────
+  const selectedDayItems = useMemo(
+    () => DAY_OPTIONS.filter((o) => formData.selectedDays.includes(o.id)),
+    [formData.selectedDays]
+  );
 
-  const handleInputChange = (field: string, value: any) => {
-    setFormData({ ...formData, [field]: value });
+  const selectedPercentageItems = useMemo(
+    () => PERCENTAGE_OPTIONS.filter((o) => formData.selectedPercentage.includes(o.id)),
+    [formData.selectedPercentage]
+  );
+
+  const activeFilterCount = useMemo(() => {
+    let count = 0;
+    if (selectedDepartment && hasPerm) count++;
+    if (selectedLevel) count++;
+    if (formData.selectedDays.length > 0) count++;
+    if (formData.selectedPercentage.length > 0) count++;
+    if (formData.selectedUsers.length > 0 && hasPerm) count++;
+    if (formData.showAll) count++;
+    return count;
+  }, [selectedDepartment, selectedLevel, formData, hasPerm]);
+
+  const handleInputChange = <K extends keyof filterData>(field: K, value: filterData[K]) => {
+    setFormData((prev) => ({ ...prev, [field]: value }));
   };
 
-  const handleDepartmentChange = (_event: any, value: TicketDepartmensListDto | null) => {
+  const handleDepartmentChange = (value: TicketDepartmensListDto | null) => {
     setSelectedDepartment(value);
     setFormData((prev) => ({
       ...prev,
-      selectedDepartmentForm: value ? value.id : "",
+      selectedDepartmentForm: value?.id ?? "",
       selectedUsers: [],
     }));
   };
 
-  const handleLevelChange = (_event: any, value: any | null) => {
+  const handleLevelChange = (value: any | null) => {
     setSelectedLevel(value);
     setFormData((prev) => ({
       ...prev,
-      selectedLevelForm: value ? value.id : "",
+      selectedLevelForm: value ? value.id : null,
       selectedUsers: [],
     }));
   };
 
-  const handleFilterReset = async () => {
+  const handleFilterReset = () => {
     setSelectedLevel(null);
-    if (hasPerm == false) {
+    if (!hasPerm) {
       const data: filterData = {
         selectedLevelForm: null,
         selectedUsers: teamUsers,
-        selectedDepartmentForm: selectedDepartment.id,
+        selectedDepartmentForm: selectedDepartment?.id ?? "",
         week: initialWeek ? initialWeek.toString() : "",
         year: initialYear ? initialYear.toString() : new Date().getFullYear().toString(),
         selectedDays: [],
@@ -610,7 +285,7 @@ function FilterCalendar({ initialWeek, initialYear, onFilterApply }: FilterCalen
         showAll: false,
       };
       setFormData(data);
-      if (onFilterApply) onFilterApply(data);
+      onFilterApply?.(data);
     } else {
       setTeamUsers([]);
       setSelectedDepartment(null);
@@ -625,76 +300,85 @@ function FilterCalendar({ initialWeek, initialYear, onFilterApply }: FilterCalen
         showAll: false,
       };
       setFormData(data);
-      if (onFilterApply) onFilterApply(data);
+      onFilterApply?.(data);
     }
   };
 
   const handleFilterApply = () => {
-    if (formData.week && formData.year) {
-      if (
-        (formData.selectedDays.length > 0 && formData.selectedPercentage.length === 0) ||
-        (formData.selectedDays.length === 0 && formData.selectedPercentage.length > 0)
-      ) {
-        dispatchAlert({
-          message: "Gün ve yoğunluk değerleri birlikte seçilmeli.",
-          type: "Warning",
-        });
-      } else {
-        const weekNum = parseInt(formData.week as string);
-        const yearNum = parseInt(formData.year as string);
-        if (weekNum >= 1 && weekNum <= 53) {
-          const { startDate, endDate } = getDateRangeFromWeek(weekNum, yearNum);
-          const updatedFormData = { ...formData, startDate, endDate };
-
-          if (hasPerm == false && updatedFormData.selectedUsers == null) {
-            const newupdatedFormData = { ...updatedFormData, selectedusers: teamUsers };
-            if (onFilterApply) onFilterApply(newupdatedFormData);
-          }
-          if (onFilterApply) onFilterApply(updatedFormData);
-        } else {
-          dispatchAlert({
-            message: "Hafta değeri 1-53 aralığında olmalıdır",
-            type: "Error",
-          });
-        }
-      }
-    } else {
-      if (!formData.week || !formData.year) {
-        dispatchAlert({
-          message: "Hafta ve yıl değerleri gereklidir",
-          type: "Warning",
-        });
-      }
+    if (!formData.week || !formData.year) {
+      dispatchAlert({ message: "Hafta ve yıl değerleri gereklidir", type: "Warning" });
+      return;
     }
+
+    if (
+      (formData.selectedDays.length > 0 && formData.selectedPercentage.length === 0) ||
+      (formData.selectedDays.length === 0 && formData.selectedPercentage.length > 0)
+    ) {
+      dispatchAlert({
+        message: "Gün ve yoğunluk değerleri birlikte seçilmeli.",
+        type: "Warning",
+      });
+      return;
+    }
+
+    const weekNum = parseInt(formData.week, 10);
+    const yearNum = parseInt(formData.year, 10);
+    if (Number.isNaN(weekNum) || weekNum < 1 || weekNum > 53) {
+      dispatchAlert({ message: "Hafta değeri 1-53 aralığında olmalıdır", type: "Error" });
+      return;
+    }
+
+    const { startDate, endDate } = getDateRangeFromWeek(weekNum, yearNum);
+    const updatedFormData: filterData = {
+      ...formData,
+      selectedUsers:
+        !hasPerm && formData.selectedUsers.length === 0 ? teamUsers : formData.selectedUsers,
+      startDate,
+      endDate,
+    };
+
+    onFilterApply?.(updatedFormData);
+    setShowFilter(false);
   };
 
-  // ── Person multi-select disabled state ────────────────────────────────────
+  const isPersonDisabled = (!selectedDepartment && !selectedLevel) || (!hasPerm && !isManager);
 
-  const isPersonDisabled =
-    (!selectedDepartment && !selectedLevel) ||
-    (hasPerm == false && isManager == false);
-
-  // ─── Render ───────────────────────────────────────────────────────────────
+  const getDeptLabel = useCallback((o: TicketDepartmensListDto) => o.departmentText || "", []);
+  const getLevelLabel = useCallback((o: any) => o.description || "", []);
+  const getDayLabel = useCallback((o: (typeof DAY_OPTIONS)[number]) => o.description, []);
+  const getPercentLabel = useCallback(
+    (o: (typeof PERCENTAGE_OPTIONS)[number]) => o.description,
+    []
+  );
+  const getUserLabel = useCallback(
+    (o: UserApp) => `${o.firstName ?? ""} ${o.lastName ?? ""}`.trim(),
+    []
+  );
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden mb-6">
-
-      {/* ── Header ── */}
-      <div className="flex items-center justify-between px-4 py-3 bg-slate-50 border-b border-slate-200">
+    <div className="overflow-hidden rounded-xl border border-border/60 bg-card shadow-sm">
+      {/* Header */}
+      <div className="flex items-center justify-between border-b border-border/50 bg-muted/30 px-4 py-2.5">
         <div className="flex items-center gap-3">
           <button
             type="button"
             onClick={() => setShowFilter((v) => !v)}
-            className="flex items-center gap-2 px-3 py-1.5 bg-indigo-50 text-indigo-700 text-sm font-semibold rounded-lg hover:bg-indigo-100 transition-colors"
+            aria-expanded={showFilter}
+            className="flex items-center gap-2 rounded-lg bg-indigo-50 px-3 py-1.5 text-sm font-semibold text-indigo-700 transition-colors hover:bg-indigo-100 dark:bg-indigo-950/60 dark:text-indigo-300 dark:hover:bg-indigo-950"
           >
-            <SlidersHorizontal className="w-4 h-4" />
+            <SlidersHorizontal className="size-4" aria-hidden />
             Filtre Ayarları
+            {activeFilterCount > 0 && (
+              <span className="rounded-full bg-indigo-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                {activeFilterCount}
+              </span>
+            )}
           </button>
 
           {dateRange && (
-            <div className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50/60 border border-indigo-100 rounded-lg">
-              <CalendarRange className="w-3.5 h-3.5 text-indigo-500" />
-              <span className="text-xs font-medium text-slate-600">{dateRange}</span>
+            <div className="hidden items-center gap-1.5 rounded-lg border border-indigo-200/60 bg-indigo-50/50 px-2.5 py-1 sm:flex dark:border-indigo-900 dark:bg-indigo-950/40">
+              <CalendarRange className="size-3.5 text-indigo-500" aria-hidden />
+              <span className="text-xs font-medium text-muted-foreground">{dateRange}</span>
             </div>
           )}
         </div>
@@ -702,121 +386,126 @@ function FilterCalendar({ initialWeek, initialYear, onFilterApply }: FilterCalen
         <button
           type="button"
           onClick={() => setShowFilter((v) => !v)}
-          className="w-8 h-8 flex items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 hover:bg-indigo-100 transition-colors"
+          className="flex size-8 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 transition-colors hover:bg-indigo-100 dark:bg-indigo-950/60 dark:text-indigo-300"
           aria-label={showFilter ? "Filtreyi Kapat" : "Filtreyi Aç"}
         >
-          {showFilter ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+          {showFilter ? (
+            <ChevronUp className="size-4" aria-hidden />
+          ) : (
+            <ChevronDown className="size-4" aria-hidden />
+          )}
         </button>
       </div>
 
-      {/* ── Expandable content ── */}
-      <div
-        className={cn(
-          "overflow-hidden transition-all duration-300",
-          showFilter ? "max-h-[2000px] opacity-100 visible" : "max-h-0 opacity-0 invisible"
-        )}
-      >
-        <div className="p-4 grid grid-cols-1 lg:grid-cols-12 gap-6">
+      {/* Expandable content */}
+      {showFilter && (
+        <div className="grid grid-cols-1 gap-6 p-4 lg:grid-cols-12">
+          {/* Left: Filters */}
+          <div className="space-y-4 lg:col-span-9">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <CalendarSearchableSelect
+                options={departmentData}
+                value={selectedDepartment}
+                onChange={handleDepartmentChange}
+                getLabel={getDeptLabel}
+                label="Departman"
+                placeholder="Departman Seçiniz"
+                disabled={!hasPerm}
+                icon={<Building2 className="size-3.5" aria-hidden />}
+              />
 
-          {/* ── Left: Filters ── */}
-          <div className="lg:col-span-9 space-y-4">
+              <CalendarSearchableSelect
+                options={levelData}
+                value={selectedLevel}
+                onChange={handleLevelChange}
+                getLabel={getLevelLabel}
+                label="Seviye"
+                placeholder="Seviye Seçiniz"
+                disabled={!hasPerm && !isManager}
+                icon={<BarChart2 className="size-3.5" aria-hidden />}
+              />
+            </div>
 
-            {/* Department */}
-            <SearchableSelect
-              options={departmentData}
-              value={selectedDepartment}
-              onChange={(v) => handleDepartmentChange(null, v)}
-              getLabel={(o) => o.departmentText || ""}
-              label="Departman"
-              placeholder="Departman Seçiniz"
-              disabled={!hasPerm}
-              icon={<Building2 className="w-3.5 h-3.5" />}
-            />
-
-            {/* Level */}
-            <SearchableSelect
-              options={levelData}
-              value={selectedLevel}
-              onChange={(v) => handleLevelChange(null, v)}
-              getLabel={(o) => o.description || ""}
-              label="Seviye"
-              placeholder="Seviye Seçiniz"
-              disabled={hasPerm == false && isManager == false}
-              icon={<BarChart2 className="w-3.5 h-3.5" />}
-            />
-
-            {/* Week + Year */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
-                <FieldLabel icon={<CalendarRange className="w-3.5 h-3.5" />}>Hafta</FieldLabel>
+                <FieldLabel icon={<CalendarRange className="size-3.5" aria-hidden />}>
+                  Hafta
+                </FieldLabel>
                 <div className="flex items-center gap-2">
                   <div className="relative flex-1">
-                    <CalendarRange className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 pointer-events-none" />
+                    <CalendarRange
+                      className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
+                      aria-hidden
+                    />
                     <input
                       type="number"
                       min={1}
                       max={53}
                       placeholder="1-53"
                       value={formData.week || ""}
-                      onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                        handleInputChange("week", e.target.value)
-                      }
-                      className="w-full h-9 pl-9 pr-3 border border-slate-200 rounded-lg text-sm text-slate-700 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-400 transition-all bg-white"
+                      onChange={(e) => handleInputChange("week", e.target.value)}
+                      className="h-9 w-full rounded-lg border border-border/70 bg-background pl-9 pr-3 text-sm text-foreground placeholder:text-muted-foreground transition-all focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-100 dark:focus:ring-indigo-950"
                     />
                   </div>
                   {dateRange && (
-                    <span className="text-xs text-slate-500 whitespace-nowrap">({dateRange})</span>
+                    <span className="whitespace-nowrap text-xs text-muted-foreground">
+                      ({dateRange})
+                    </span>
                   )}
                 </div>
               </div>
               <div>
-                <FieldLabel icon={<Calendar className="w-3.5 h-3.5" />}>Yıl</FieldLabel>
+                <FieldLabel icon={<Calendar className="size-3.5" aria-hidden />}>Yıl</FieldLabel>
                 <div className="relative">
-                  <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 pointer-events-none" />
+                  <Calendar
+                    className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
+                    aria-hidden
+                  />
                   <input
                     type="number"
                     min={2020}
                     max={2100}
                     value={formData.year || ""}
-                    onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                      handleInputChange("year", e.target.value)
-                    }
-                    className="w-full h-9 pl-9 pr-3 border border-slate-200 rounded-lg text-sm text-slate-700 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-400 transition-all bg-white"
+                    onChange={(e) => handleInputChange("year", e.target.value)}
+                    className="h-9 w-full rounded-lg border border-border/70 bg-background pl-9 pr-3 text-sm text-foreground placeholder:text-muted-foreground transition-all focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-100 dark:focus:ring-indigo-950"
                   />
                 </div>
               </div>
             </div>
 
-            {/* Day + Percentage */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {/* Day multi-select */}
-              <MultiSelectField
-                options={dayOptions}
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <CalendarMultiSelect
+                options={DAY_OPTIONS}
                 value={selectedDayItems}
                 onChange={(items) =>
-                  handleInputChange("selectedDays", items.map((i) => i.id))
+                  handleInputChange(
+                    "selectedDays",
+                    items.map((i) => i.id)
+                  )
                 }
-                getLabel={(o) => o.description}
+                getLabel={getDayLabel}
                 label="Gün"
-                icon={<CalendarRange className="w-3.5 h-3.5" />}
+                icon={<CalendarRange className="size-3.5" aria-hidden />}
                 placeholder="Gün Seçiniz"
               />
 
-              {/* Percentage multi-select */}
-              <MultiSelectField
-                options={percentageOptions}
+              <CalendarMultiSelect
+                options={[...PERCENTAGE_OPTIONS]}
                 value={selectedPercentageItems}
                 onChange={(items) =>
-                  handleInputChange("selectedPercentage", items.map((i) => i.id))
+                  handleInputChange(
+                    "selectedPercentage",
+                    items.map((i) => i.id)
+                  )
                 }
-                getLabel={(o) => o.description}
+                getLabel={getPercentLabel}
                 label="Yoğunluk"
-                icon={<Percent className="w-3.5 h-3.5" />}
+                icon={<Percent className="size-3.5" aria-hidden />}
                 placeholder="Yoğunluk Seçiniz"
                 renderOption={(opt) => (
                   <div className="flex items-center gap-2">
                     <span
-                      className="w-2.5 h-2.5 rounded-full shrink-0"
+                      className="size-2.5 shrink-0 rounded-full"
                       style={{ backgroundColor: opt.color }}
                     />
                     <span>{opt.description}</span>
@@ -824,148 +513,150 @@ function FilterCalendar({ initialWeek, initialYear, onFilterApply }: FilterCalen
                 )}
                 renderChip={(item, onRemove) => (
                   <span
-                    key={item.id}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 text-xs rounded-md border"
+                    className="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs"
                     style={{
                       backgroundColor: `${item.color}18`,
                       borderColor: `${item.color}40`,
-                      color: item.color === "#f4e218" ? "#854d0e" : item.color,
+                      color: item.color === "#EAB308" ? "#854d0e" : item.color,
                     }}
                   >
                     <span
-                      className="w-1.5 h-1.5 rounded-full shrink-0"
+                      className="size-1.5 shrink-0 rounded-full"
                       style={{ backgroundColor: item.color }}
                     />
                     {item.description}
                     <button
                       type="button"
-                      onClick={(e) => { e.stopPropagation(); onRemove(); }}
-                      className="opacity-60 hover:opacity-100"
+                      aria-label={`${item.description} kaldır`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onRemove();
+                      }}
+                      className="opacity-70 hover:opacity-100"
                     >
-                      <X className="w-2.5 h-2.5" />
+                      <X className="size-2.5" aria-hidden />
                     </button>
                   </span>
                 )}
               />
             </div>
 
-            {/* Person multi-select */}
             <div>
-              <MultiSelectField
+              <CalendarMultiSelect
                 options={teamUsers}
                 value={formData.selectedUsers}
                 onChange={(items) => handleInputChange("selectedUsers", items)}
-                getLabel={(o) => `${o.firstName ?? ""} ${o.lastName ?? ""}`}
+                getLabel={getUserLabel}
                 label="Kişi"
-                icon={<User className="w-3.5 h-3.5" />}
+                icon={<User className="size-3.5" aria-hidden />}
                 placeholder="Kişi Seçiniz"
                 disabled={isPersonDisabled}
-                renderOption={(opt) => (
-                  <div className="flex items-center gap-2">
-                    {opt.photo ? (
-                      <img
-                        src={`data:image/jpeg;base64,${opt.photo}`}
-                        alt={`${opt.firstName} ${opt.lastName}`}
-                        className="w-6 h-6 rounded-full object-cover shrink-0"
-                      />
-                    ) : (
-                      <div className="w-6 h-6 rounded-full bg-indigo-100 text-indigo-600 text-[9px] font-bold flex items-center justify-center shrink-0">
-                        {getInitials(opt.firstName, opt.lastName)}
-                      </div>
-                    )}
-                    <span>
-                      {opt.firstName} {opt.lastName}
+                showClearFooter
+                renderOption={(opt) => {
+                  const cachedPhoto = opt.id ? userPhotoById[opt.id] : undefined;
+                  return (
+                    <div className="flex items-center gap-2">
+                      {cachedPhoto ? (
+                        <img
+                          src={cachedPhoto}
+                          alt={getUserLabel(opt)}
+                          className="size-6 shrink-0 rounded-full object-cover"
+                        />
+                      ) : (
+                        <div className="flex size-6 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-[9px] font-bold text-indigo-600">
+                          {getUserInitials(opt.firstName, opt.lastName)}
+                        </div>
+                      )}
+                      <span>{getUserLabel(opt)}</span>
+                    </div>
+                  );
+                }}
+                renderChip={(item, onRemove) => {
+                  const cachedPhoto = item.id ? userPhotoById[item.id] : undefined;
+                  return (
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200/70 bg-indigo-50 py-0.5 pl-0.5 pr-1.5 text-xs text-indigo-700 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300">
+                      {cachedPhoto ? (
+                        <img
+                          src={cachedPhoto}
+                          alt={getUserLabel(item)}
+                          className="size-4 rounded-full object-cover"
+                        />
+                      ) : (
+                        <div className="flex size-4 items-center justify-center rounded-full bg-indigo-200 text-[8px] font-bold text-indigo-700">
+                          {getUserInitials(item.firstName, item.lastName)}
+                        </div>
+                      )}
+                      {getUserLabel(item)}
+                      {!isPersonDisabled && (
+                        <button
+                          type="button"
+                          aria-label={`${getUserLabel(item)} kaldır`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onRemove();
+                          }}
+                          className="text-indigo-400 hover:text-indigo-600"
+                        >
+                          <X className="size-2.5" aria-hidden />
+                        </button>
+                      )}
                     </span>
-                  </div>
-                )}
-                renderChip={(item, onRemove) => (
-                  <span
-                    key={item.id}
-                    className="inline-flex items-center gap-1.5 pl-0.5 pr-1.5 py-0.5 bg-indigo-50 text-indigo-700 text-xs rounded-full border border-indigo-100"
-                  >
-                    {item.photo ? (
-                      <img
-                        src={`data:image/jpeg;base64,${item.photo}`}
-                        alt={`${item.firstName} ${item.lastName}`}
-                        className="w-4 h-4 rounded-full object-cover"
-                      />
-                    ) : (
-                      <div className="w-4 h-4 rounded-full bg-indigo-200 text-indigo-700 text-[8px] font-bold flex items-center justify-center">
-                        {getInitials(item.firstName, item.lastName)}
-                      </div>
-                    )}
-                    {item.firstName} {item.lastName}
-                    {!isPersonDisabled && (
-                      <button
-                        type="button"
-                        onClick={(e) => { e.stopPropagation(); onRemove(); }}
-                        className="text-indigo-400 hover:text-indigo-600"
-                      >
-                        <X className="w-2.5 h-2.5" />
-                      </button>
-                    )}
-                  </span>
-                )}
+                  );
+                }}
               />
 
               {!selectedDepartment && !selectedLevel && (
-                <p className="flex items-center gap-1 mt-1.5 text-xs text-slate-400">
-                  <Info className="w-3.5 h-3.5 shrink-0" />
+                <p className="mt-1.5 flex items-center gap-1 text-xs text-muted-foreground">
+                  <Info className="size-3.5 shrink-0" aria-hidden />
                   Önce bir departman veya seviye seçmelisiniz
                 </p>
               )}
             </div>
 
-            {/* Show All toggle */}
             {hasPerm && (
               <div className="flex items-center gap-3">
-                <div
+                <button
+                  type="button"
                   role="switch"
                   aria-checked={formData.showAll}
-                  tabIndex={0}
+                  aria-label="Herkesi Getir"
                   onClick={() => handleInputChange("showAll", !formData.showAll)}
-                  onKeyDown={(e) => {
-                    if (e.key === " " || e.key === "Enter")
-                      handleInputChange("showAll", !formData.showAll);
-                  }}
                   className={cn(
-                    "relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border-2 border-transparent transition-colors cursor-pointer",
-                    formData.showAll ? "bg-indigo-600" : "bg-slate-200"
+                    "relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors",
+                    formData.showAll ? "bg-indigo-600" : "bg-muted"
                   )}
                 >
                   <span
                     className={cn(
-                      "pointer-events-none inline-block h-4 w-4 rounded-full bg-white shadow-sm transition-transform",
+                      "pointer-events-none inline-block size-4 rounded-full bg-white shadow-sm transition-transform",
                       formData.showAll ? "translate-x-4" : "translate-x-0"
                     )}
                   />
-                </div>
-                <span className="text-sm text-slate-600 select-none">Herkesi Getir</span>
+                </button>
+                <span className="select-none text-sm text-muted-foreground">Herkesi Getir</span>
               </div>
             )}
           </div>
 
-          {/* ── Right: Summary + Actions ── */}
-          <div className="lg:col-span-3 flex flex-col gap-4">
-
-            {/* Stats card (hidden on mobile) */}
-            <div className="hidden md:block p-4 bg-blue-50/50 border border-blue-100 rounded-xl space-y-3">
-              <p className="text-xs font-bold text-slate-700 uppercase tracking-wide">
+          {/* Right: Summary + Actions */}
+          <div className="flex flex-col gap-4 lg:col-span-3">
+            <div className="hidden space-y-3 rounded-xl border border-border/60 bg-muted/30 p-4 md:block">
+              <p className="text-xs font-bold uppercase tracking-wide text-foreground">
                 Filtre Özeti
               </p>
               <div className="space-y-2">
                 <StatRow
-                  icon={<Building2 className="w-3.5 h-3.5" />}
+                  icon={<Building2 className="size-3.5" aria-hidden />}
                   label="Departman"
-                  value={selectedDepartment ? selectedDepartment.departmentText : "Seçilmedi"}
+                  value={selectedDepartment ? selectedDepartment.departmentText || "—" : "Seçilmedi"}
                 />
                 <StatRow
-                  icon={<BarChart2 className="w-3.5 h-3.5" />}
+                  icon={<BarChart2 className="size-3.5" aria-hidden />}
                   label="Seviye"
                   value={selectedLevel ? selectedLevel.description : "Seçilmedi"}
                 />
                 <StatRow
-                  icon={<CalendarRange className="w-3.5 h-3.5" />}
+                  icon={<CalendarRange className="size-3.5" aria-hidden />}
                   label="Hafta/Yıl"
                   value={
                     formData.week && formData.year
@@ -974,8 +665,8 @@ function FilterCalendar({ initialWeek, initialYear, onFilterApply }: FilterCalen
                   }
                 />
                 <StatRow
-                  icon={<Users className="w-3.5 h-3.5" />}
-                  label="Seçili Kişi Sayısı"
+                  icon={<Users className="size-3.5" aria-hidden />}
+                  label="Seçili Kişi"
                   value={
                     formData.selectedUsers.length > 0
                       ? `${formData.selectedUsers.length} kişi`
@@ -985,29 +676,28 @@ function FilterCalendar({ initialWeek, initialYear, onFilterApply }: FilterCalen
               </div>
             </div>
 
-            {/* Action buttons */}
             <div className="flex flex-col gap-2">
               <Button
                 type="button"
                 onClick={handleFilterApply}
-                className="w-full bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm gap-2"
+                className="w-full gap-2 bg-indigo-600 text-white shadow-sm hover:bg-indigo-700"
               >
-                <SlidersHorizontal className="w-4 h-4" />
+                <SlidersHorizontal className="size-4" aria-hidden />
                 Filtreleri Uygula
               </Button>
               <Button
                 type="button"
                 variant="outline"
                 onClick={handleFilterReset}
-                className="w-full border-slate-200 text-slate-600 hover:bg-slate-50 gap-2"
+                className="w-full gap-2"
               >
-                <RefreshCw className="w-4 h-4" />
+                <RefreshCw className="size-4" aria-hidden />
                 Filtreleri Sıfırla
               </Button>
             </div>
           </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }
