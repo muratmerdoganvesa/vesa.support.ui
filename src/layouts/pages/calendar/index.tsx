@@ -1,23 +1,18 @@
 ﻿import DashboardLayout from "examples/LayoutContainers/DashboardLayout";
 import DashboardNavbar from "examples/Navbars/DashboardNavbar";
 import Calendar from "examples/Calendar";
-import React, { useState, ChangeEvent, useMemo, useEffect, useCallback, useRef } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  TicketApi,
   TicketDepartmensListDto,
   TicketDepartmentsApi,
-  TicketTeamApi,
-  TicketTeamUserAppInsertDto,
+  UserApi,
   UserApp,
-  WorkCompanyDto,
-  DepartmentUserListDto,
   UserCalendarApi,
+  UserCalendarInsertDto,
   UserCalendarListDto,
   UserCalendarUpdateDto,
-  UserCalendarInsertDto,
+  WorkCompanyDto,
   WorkLocation,
-  UserApi,
-  UserAppDto,
 } from "api/generated/api";
 import {
   collectAndStripUserPhotos,
@@ -28,25 +23,24 @@ import {
   stripUserPhoto,
   toJpegDataUrl,
 } from "./utils/utils";
-import { calendarOptions } from "./config/calendarConfig";
+import { clientData, getWorkLocationData, IWorkLocation } from "./controller";
 import getConfiguration from "confiuration";
-import "./css/styles.css";
 import "./index.css";
 import { useBusy } from "../hooks/useBusy";
 import { useAlert } from "../hooks/useAlert";
 import CustomMessageBox from "../Components/CustomMessageBox";
-import { colors } from "./list";
-import { useLocation, Link, useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import TaskModal from "./components/taskmodal";
 import EventModal from "./components/eventmodal";
+import { CalendarMultiSelect, CalendarSearchableSelect } from "./components/CalendarSelects";
 import {
   Check,
-  X,
-  Pencil,
   ChevronLeft,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Pencil,
   Users,
-  Search,
-  ChevronDown,
+  X,
 } from "lucide-react";
 import { Button } from "components/ui/button";
 import {
@@ -67,16 +61,6 @@ export interface TaskEvent {
   client: WorkCompanyDto;
   description: string;
   id?: string | number;
-}
-
-interface DateClickArg {
-  AllDay: boolean;
-  end: Date;
-  endStr: string;
-  jsEvent: MouseEvent;
-  view: object;
-  start: Date;
-  startStr: string;
 }
 
 interface SelectArg {
@@ -106,8 +90,8 @@ interface EventContentArg {
   event: {
     id: string;
     title: string;
-    start: Date;
-    end: Date;
+    start: Date | null;
+    end: Date | null;
     startStr: string;
     endStr: string;
     extendedProps: {
@@ -122,302 +106,112 @@ interface EventContentArg {
       userAppId?: string;
       workLocation?: WorkLocation;
       isLeave?: boolean;
+      isHoliday?: boolean;
       firstName?: string;
       lastName?: string;
       mail?: string;
-      [key: string]: any;
       status?: string;
-      isAvailable: boolean;
+      isAvailable?: boolean;
+      [key: string]: any;
     };
   };
   timeText: string;
-  backgroundColor: string;
-  textColor: string;
-  borderColor: string;
-  isStart: boolean;
-  isEnd: boolean;
-  isPast: boolean;
-  isFuture: boolean;
-  isToday: boolean;
-  el: HTMLElement;
-  view: object;
 }
 
-// ─── Inline SearchableSelect (single) ────────────────────────────────────────
+const CALENDAR_HEADER_TOOLBAR = {
+  left: "prev,next today",
+  center: "title",
+  right: "dayGridMonth,dayGridWeek",
+};
 
-interface SearchableSelectProps<T> {
-  options: T[];
-  value: T | null | undefined;
-  onChange: (val: T | null) => void;
-  getLabel: (item: T) => string;
-  placeholder?: string;
-  label?: string;
-  disabled?: boolean;
-}
+const CALENDAR_BUTTON_TEXT = {
+  today: "Bugün",
+  month: "Ay",
+  week: "Hafta",
+};
 
-function SearchableSelect<T extends { id?: any }>({
-  options,
-  value,
-  onChange,
-  getLabel,
-  placeholder = "Seçiniz...",
-  label,
-  disabled = false,
-}: SearchableSelectProps<T>) {
-  const [open, setOpen] = useState(false);
-  const [search, setSearch] = useState("");
-  const ref = useRef<HTMLDivElement>(null);
+const CALENDAR_BUSINESS_HOURS = {
+  daysOfWeek: [1, 2, 3, 4, 5],
+  startTime: "09:00",
+  endTime: "18:00",
+};
 
-  useEffect(() => {
-    const handleOutside = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) {
-        setOpen(false);
-        setSearch("");
-      }
-    };
-    document.addEventListener("mousedown", handleOutside);
-    return () => document.removeEventListener("mousedown", handleOutside);
-  }, []);
+const formatEventDate = (date: Date | null | undefined, fallback: string): string => {
+  if (!date) return fallback;
+  try {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const day = String(date.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
+  } catch {
+    return fallback;
+  }
+};
 
-  const filtered = useMemo(
-    () => options.filter((o) => getLabel(o).toLowerCase().includes(search.toLowerCase())),
-    [options, search]
-  );
-
-  return (
-    <div ref={ref} className="relative w-full">
-      {label && (
-        <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1">
-          {label}
-        </label>
-      )}
-      <button
-        type="button"
-        disabled={disabled}
-        onClick={() => !disabled && setOpen((o) => !o)}
-        className={cn(
-          "w-full h-9 flex items-center justify-between gap-2 px-3 border rounded-lg bg-white text-sm text-left focus:outline-none transition-all",
-          disabled
-            ? "border-slate-100 bg-slate-50 text-slate-400 cursor-not-allowed"
-            : "border-slate-200 hover:border-slate-300 focus:ring-2 focus:ring-indigo-100 focus:border-indigo-400 cursor-pointer"
-        )}
-      >
-        <span className={value ? "text-slate-700" : "text-slate-400 text-xs"}>
-          {value ? getLabel(value) : placeholder}
-        </span>
-        <div className="flex items-center gap-1 shrink-0">
-          {value && !disabled && (
-            <button
-              type="button"
-              onClick={(e) => { e.stopPropagation(); onChange(null); }}
-              className="text-slate-400 hover:text-slate-600"
-            >
-              <X className="w-3 h-3" />
-            </button>
-          )}
-          <ChevronDown className={cn("w-3.5 h-3.5 text-slate-400 transition-transform", open && "rotate-180")} />
-        </div>
-      </button>
-
-      {open && !disabled && (
-        <div className="absolute z-50 mt-1 w-full bg-white border border-slate-200 rounded-lg shadow-lg overflow-hidden">
-          <div className="p-2 border-b border-slate-100">
-            <div className="relative">
-              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 pointer-events-none" />
-              <input
-                autoFocus
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Ara..."
-                className="w-full h-8 pl-8 pr-3 text-xs border border-slate-200 rounded-md focus:outline-none focus:ring-1 focus:ring-indigo-300 focus:border-indigo-400 transition-all"
-              />
-            </div>
-          </div>
-          <ul className="max-h-52 overflow-y-auto py-1">
-            {filtered.length === 0 ? (
-              <li className="px-3 py-4 text-xs text-center text-slate-400">Sonuç bulunamadı</li>
-            ) : (
-              filtered.map((opt, idx) => (
-                <li key={opt.id ?? idx}>
-                  <button
-                    type="button"
-                    onClick={() => { onChange(opt); setOpen(false); setSearch(""); }}
-                    className={cn(
-                      "w-full flex items-center gap-2 px-3 py-2 text-xs text-left transition-colors",
-                      value?.id === opt.id ? "bg-indigo-50 text-indigo-700" : "text-slate-700 hover:bg-slate-50"
-                    )}
-                  >
-                    {value?.id === opt.id && <Check className="w-3 h-3 shrink-0" />}
-                    {getLabel(opt)}
-                  </button>
-                </li>
-              ))
-            )}
-          </ul>
-        </div>
-      )}
-    </div>
-  );
-}
-
-// ─── UserMultiSelect ──────────────────────────────────────────────────────────
-
-interface UserMultiSelectProps {
-  options: UserApp[];
-  value: UserApp[];
-  onChange: (val: UserApp[]) => void;
-}
-
-function UserMultiSelectField({ options, value, onChange }: UserMultiSelectProps) {
-  const [open, setOpen] = useState(false);
-  const [search, setSearch] = useState("");
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const handleOutside = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) {
-        setOpen(false);
-        setSearch("");
-      }
-    };
-    document.addEventListener("mousedown", handleOutside);
-    return () => document.removeEventListener("mousedown", handleOutside);
-  }, []);
-
-  const filtered = useMemo(
-    () =>
-      options.filter(
-        (o) =>
-          `${o.firstName ?? ""} ${o.lastName ?? ""}`.toLowerCase().includes(search.toLowerCase()) ||
-          (o.userName ?? "").toLowerCase().includes(search.toLowerCase())
-      ),
-    [options, search]
-  );
-
-  const toggle = (opt: UserApp) => {
-    onChange(
-      value.some((v) => v.id === opt.id)
-        ? value.filter((v) => v.id !== opt.id)
-        : [...value, opt]
-    );
-  };
-
-  return (
-    <div ref={ref} className="relative w-full">
-      <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1">
-        Kullanıcı
-      </label>
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        className="w-full min-h-[36px] flex flex-wrap items-center gap-1 px-3 py-1.5 border border-slate-200 rounded-lg bg-white text-left text-sm focus:outline-none hover:border-slate-300 focus:ring-2 focus:ring-indigo-100 focus:border-indigo-400 transition-all"
-      >
-        {value.length === 0 ? (
-          <span className="text-slate-400 text-xs">Kullanıcı seçiniz...</span>
-        ) : (
-          value.map((v) => (
-            <span key={v.id} className="inline-flex items-center gap-1 bg-indigo-100 text-indigo-700 text-xs font-medium px-1.5 py-0.5 rounded-md">
-              {v.firstName} {v.lastName}
-              <button
-                type="button"
-                onClick={(e) => { e.stopPropagation(); onChange(value.filter((u) => u.id !== v.id)); }}
-                className="hover:text-indigo-900"
-              >
-                <X className="w-2.5 h-2.5" />
-              </button>
-            </span>
-          ))
-        )}
-        <ChevronDown className={cn("w-3.5 h-3.5 text-slate-400 ml-auto shrink-0 transition-transform", open && "rotate-180")} />
-      </button>
-
-      {open && (
-        <div className="absolute z-50 mt-1 w-full bg-white border border-slate-200 rounded-lg shadow-lg overflow-hidden">
-          <div className="p-2 border-b border-slate-100">
-            <div className="relative">
-              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 pointer-events-none" />
-              <input
-                autoFocus
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Ad veya kullanıcı adı ara..."
-                className="w-full h-8 pl-8 pr-3 text-xs border border-slate-200 rounded-md focus:outline-none focus:ring-1 focus:ring-indigo-300 focus:border-indigo-400 transition-all"
-              />
-            </div>
-          </div>
-          <ul className="max-h-52 overflow-y-auto py-1">
-            {filtered.length === 0 ? (
-              <li className="px-3 py-4 text-xs text-center text-slate-400">Sonuç bulunamadı</li>
-            ) : (
-              filtered.map((opt) => {
-                const selected = value.some((v) => v.id === opt.id);
-                return (
-                  <li key={opt.id}>
-                    <button
-                      type="button"
-                      onClick={() => toggle(opt)}
-                      className={cn(
-                        "w-full flex items-center gap-2 px-3 py-2 text-xs text-left transition-colors border-b border-slate-50",
-                        selected ? "bg-indigo-50" : "hover:bg-slate-50"
-                      )}
-                    >
-                      <span className={cn("w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors", selected ? "bg-indigo-500 border-indigo-500" : "border-slate-300 bg-white")}>
-                        {selected && <Check className="w-2.5 h-2.5 text-white" />}
-                      </span>
-                      <span className="text-slate-700">{opt.firstName} {opt.lastName}</span>
-                    </button>
-                  </li>
-                );
-              })
-            )}
-          </ul>
-          {value.length > 0 && (
-            <div className="px-3 py-2 border-t border-slate-100 flex justify-between items-center bg-slate-50/50">
-              <span className="text-xs text-slate-500">{value.length} seçili</span>
-              <button type="button" onClick={() => onChange([])} className="text-xs text-red-500 hover:text-red-700 font-medium">Temizle</button>
-            </div>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
+const extractTaskDtoFromEvent = (event: EventContentArg["event"]): UserCalendarListDto => ({
+  id: event.id,
+  name: event.title || "",
+  startDate: event.extendedProps.startDate || formatEventDate(event.start, event.startStr),
+  endDate: event.extendedProps.endDate || formatEventDate(event.end, event.endStr),
+  description: event.extendedProps.description || "",
+  customerRef: event.extendedProps.customerRef || undefined,
+  color: event.extendedProps.color || "",
+  userAppDto: event.extendedProps.userAppDto || undefined,
+  customerRefId: event.extendedProps.customerRefId || undefined,
+  userAppId: event.extendedProps.userAppId || undefined,
+  percentage: event.extendedProps.percentage || "0",
+  workLocation: event.extendedProps.workLocation || undefined,
+  userAppDtoWithoutPhoto: event.extendedProps.userAppDtoWithoutPhoto || undefined,
+  isAvailable: Boolean(event.extendedProps.isAvailable),
+});
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
 function CalendarPage(): JSX.Element {
   const dispatchBusy = useBusy();
   const dispatchAlert = useAlert();
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const requestedUserId = searchParams.get("userId");
+
   const [events, setEvents] = useState<any[]>([]);
   const [modalOpen, setModalOpen] = useState(false);
-  const [selectedDate, setSelectedDate] = useState({ start: "", end: "" });
-  const navigate = useNavigate();
-  const location = useLocation();
-  const [selectedEvent, setSelectedEvent] = useState<UserCalendarListDto | null>(null);
   const [modalEventOpen, setModalEventOpen] = useState(false);
-  const [selfID, setSelfID] = useState<string>("");
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [selectedDate, setSelectedDate] = useState({ start: "", end: "" });
+  const [selectedEvent, setSelectedEvent] = useState<UserCalendarListDto | null>(null);
+
   const [teamUsers, setTeamUsers] = useState<UserApp[]>([]);
   const [departmentData, setDepartmentData] = useState<TicketDepartmensListDto[]>([]);
   const [selectedDepartment, setSelectedDepartment] = useState<TicketDepartmensListDto | null>(null);
   const [levelData, setLevelData] = useState<any[]>([]);
-  const [levelledUsers, setLevelledUsers] = useState<UserApp[]>([]);
   const [selectedLevel, setSelectedLevel] = useState<any>(null);
   const [selectedUsers, setSelectedUsers] = useState<UserApp[]>([]);
-  const [isQuestionmessageBoxOpen, setIsQuestionmessageBoxOpen] = useState(false);
-  const [isQuestionmessageBoxOpenLeaveEvent, setIsQuestionmessageBoxOpenLeaveEvent] = useState(false);
-  const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
-  const [selectedEventStartDate, setSelectedEventStartDate] = useState<string | null>(null);
-  const [selectedEventEndDate, setSelectedEventEndDate] = useState<string | null>(null);
-  const visibleRangeRef = useRef<{ start: Date; end: Date } | null>(null);
-  const fetchRequestRef = useRef(0);
-  const lastFetchedKeyRef = useRef("");
-  const inFlightKeyRef = useRef("");
-  const [searchByName, setSearchByName] = useState<UserAppDto[]>([]);
   const [selectedFieldUsers, setSelectedFieldUsers] = useState<UserApp[]>([]);
   const [userData, setUserData] = useState<UserApp[]>([]);
   const [hasPerm, setHasPerm] = useState(false);
   const [isManager, setIsManager] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
+
+  // Shared modal lookup cache (loaded lazily once when any modal opens)
+  const [clientOptions, setClientOptions] = useState<WorkCompanyDto[]>([]);
+  const [workLocationOptions, setWorkLocationOptions] = useState<IWorkLocation[]>([]);
+  const modalLookupsLoadedRef = useRef(false);
+
+  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
+  const [isLeaveConflictDialogOpen, setIsLeaveConflictDialogOpen] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<{
+    id: string;
+    startDate: string;
+    endDate: string;
+  } | null>(null);
+
+  const visibleRangeRef = useRef<{ start: Date; end: Date } | null>(null);
+  const fetchRequestRef = useRef(0);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const lastFetchedKeyRef = useRef("");
+  const inFlightKeyRef = useRef("");
+  const initialDate = useMemo(() => getCurrentDate(), []);
+
   /** Cached data-URL photos keyed by user id — keeps base64 out of calendar event state. */
   const [userPhotoById, setUserPhotoById] = useState<Record<string, string>>({});
 
@@ -426,408 +220,121 @@ function CalendarPage(): JSX.Element {
     setUserPhotoById((prev) => ({ ...prev, ...photos }));
   }, []);
 
-  // ── Event handlers & data fetching (unchanged) ────────────────────────────
+  const ensureModalLookups = useCallback(() => {
+    if (modalLookupsLoadedRef.current) return;
+    modalLookupsLoadedRef.current = true;
+    void Promise.all([
+      clientData()
+        .then((data) => {
+          if (data) setClientOptions(data);
+        })
+        .catch((err) => console.error("Failed to fetch clients", err)),
+      getWorkLocationData()
+        .then((data) => {
+          if (data) setWorkLocationOptions(data);
+        })
+        .catch((err) => console.error("Failed to fetch work locations", err)),
+    ]);
+  }, []);
 
-
-  const handleSearchByName = async (value: string) => {
-    if (value === "") {
-      setSearchByName([]);
-    } else {
-      dispatchBusy({ isBusy: true });
-      var conf = getConfiguration();
-      var api = new UserApi(conf);
-      var data = await api.apiUserGetAllUsersAsyncWitNameGet(value);
-      var pureData = data.data;
-      setSearchByName(pureData);
-      dispatchBusy({ isBusy: false });
+  useEffect(() => {
+    if (modalOpen || modalEventOpen) {
+      ensureModalLookups();
     }
-  };
+  }, [modalOpen, modalEventOpen, ensureModalLookups]);
 
-  const handleMessageBoxOpen = (eventId: string, eventStartDate: string, eventEndDate: string) => {
-    setIsQuestionmessageBoxOpen(true);
-    setSelectedEventId(eventId);
-    setSelectedEventStartDate(eventStartDate);
-    setSelectedEventEndDate(eventEndDate);
-  };
-
-  const handleCloseQuestionBox = async (action: string) => {
-    if (action === "Evet") {
-      await handleDeleteTask(selectedEventId, selectedEventStartDate, selectedEventEndDate);
-    }
-    setIsQuestionmessageBoxOpen(false);
-  };
-
-  const handleCloseQuestionBoxLeaveEvent = async (action: string) => {
-    if (action === "Evet") {
-      setModalOpen(true);
-    }
-    setIsQuestionmessageBoxOpenLeaveEvent(false);
-  };
+  // ── Initial bootstrap ───────────────────────────────────────────────────────
 
   useEffect(() => {
     let cancelled = false;
 
-    const fetchSelfID = async () => {
-      let conf = getConfiguration();
-      let api = new TicketApi(conf);
-      let data = await api.apiTicketCheckPermGet();
-      if (!cancelled) setSelfID(data.data.id);
-    };
-    const fetchDepartmentData = async () => {
-      let conf = getConfiguration();
-      let api3 = new TicketDepartmentsApi(conf);
-      let response = await api3.apiTicketDepartmentsGetOnlyVesaDepartmentsGet();
-      if (!cancelled) setDepartmentData(response.data);
-    };
-    const fetchLevelData = async () => {
-      let conf = getConfiguration();
-      let api = new UserApi(conf);
-      let data = await api.apiUserUserLevelsGet();
-      if (!cancelled) setLevelData(data.data as any);
-    };
-    const fetchUserData = async () => {
-      let conf = getConfiguration();
-      let api = new UserApi(conf);
-      let data = await api.apiUserVesaUsersWithoutPhotoGet();
-      if (!cancelled) setUserData(data.data as any);
-    };
-    const fetchUserDepartmentData = async (managerPerm: boolean) => {
-      setIsLoading(true);
-      dispatchBusy({ isBusy: true });
-      let conf = getConfiguration();
-      let api2 = new UserApi(conf);
-      let response = await api2.apiUserUserDepartmentGet();
-      if (cancelled) return;
-      setSelectedDepartment(response.data);
+    const bootstrap = async () => {
       try {
-        // Reuse bootstrap manager result — avoid a second CheckUserIsManagerGet call.
-        if (managerPerm == false) {
-          let api = new UserCalendarApi(conf);
-          let userIds;
-          if (selectedFieldUsers) {
-            userIds = selectedFieldUsers.map((user) => user.id);
-          }
-          let data = await api.apiUserCalendarGetUsersByDepartmentAndLevelGet(
-            response.data.id,
-            selectedLevel?.id,
-            userIds
-          );
+        dispatchBusy({ isBusy: true });
+        const conf = getConfiguration();
+        const calendarApi = new UserCalendarApi(conf);
+        const userApi = new UserApi(conf);
+
+        const [managerRes, permRes, levelRes] = await Promise.all([
+          calendarApi.apiUserCalendarCheckUserIsManagerGet(),
+          calendarApi.apiUserCalendarCheckOtherDeptpermGet(),
+          userApi.apiUserUserLevelsGet(),
+        ]);
+        if (cancelled) return;
+
+        const managerPerm = Boolean(managerRes.data.perm);
+        const otherDeptPerm = Boolean(permRes.data.perm);
+        setIsManager(managerPerm);
+        setHasPerm(otherDeptPerm);
+        setLevelData((levelRes.data as any) ?? []);
+
+        if (otherDeptPerm) {
+          const deptApi = new TicketDepartmentsApi(conf);
+          const [deptRes, allUsersRes] = await Promise.all([
+            deptApi.apiTicketDepartmentsGetOnlyVesaDepartmentsGet(),
+            userApi.apiUserVesaUsersWithoutPhotoGet(),
+          ]);
           if (cancelled) return;
-          const { users: lightUsers, photos } = collectAndStripUserPhotos(data.data ?? []);
-          mergeUserPhotos(photos);
-          if (!managerPerm) {
-            setSelectedUsers(lightUsers);
+          setDepartmentData(deptRes.data ?? []);
+          const allUsers = (allUsersRes.data ?? []) as UserApp[];
+          setUserData(allUsers);
+
+          if (requestedUserId) {
+            const matched = allUsers.find((u) => String(u.id) === String(requestedUserId));
+            if (matched) {
+              setSelectedFieldUsers([matched]);
+              setTeamUsers([matched]);
+              setSelectedUsers([matched]);
+            }
           }
-          setTeamUsers(lightUsers);
+        } else {
+          const deptRes = await userApi.apiUserUserDepartmentGet();
+          if (cancelled) return;
+          setSelectedDepartment(deptRes.data);
+
+          if (!managerPerm || requestedUserId) {
+            const usersRes = await calendarApi.apiUserCalendarGetUsersByDepartmentAndLevelGet(
+              deptRes.data.id,
+              undefined,
+              requestedUserId ? [requestedUserId] : undefined
+            );
+            if (cancelled) return;
+            const { users: lightUsers, photos } = collectAndStripUserPhotos(usersRes.data ?? []);
+            mergeUserPhotos(photos);
+            setTeamUsers(lightUsers);
+            if (!managerPerm || requestedUserId) {
+              setSelectedUsers(lightUsers);
+            }
+          }
         }
       } catch (error) {
+        console.error("Calendar bootstrap failed", error);
+        if (!cancelled) {
+          dispatchAlert({ message: "Takvim verileri hazırlanırken bir hata oluştu", type: "Error" });
+        }
       } finally {
         if (!cancelled) {
-          setIsLoading(false);
           dispatchBusy({ isBusy: false });
         }
       }
     };
 
-    const bootstrap = async () => {
-      const conf = getConfiguration();
-      const calendarApi = new UserCalendarApi(conf);
-      const [managerRes, permRes] = await Promise.all([
-        calendarApi.apiUserCalendarCheckUserIsManagerGet(),
-        calendarApi.apiUserCalendarCheckOtherDeptpermGet(),
-      ]);
-      if (cancelled) return;
-      const managerPerm = managerRes.data.perm;
-      const otherDeptPerm = permRes.data.perm;
-      setIsManager(managerPerm);
-      setHasPerm(otherDeptPerm);
-      if (otherDeptPerm == false) {
-        await fetchUserDepartmentData(managerPerm);
-      } else {
-        await fetchDepartmentData();
-      }
-    };
-
     void bootstrap();
-    void fetchSelfID();
-    void fetchLevelData();
-    void fetchUserData();
 
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [dispatchBusy, dispatchAlert, mergeUserPhotos, requestedUserId]);
 
-  const handleDateClick = (info: DateClickArg): void => {
-    setSelectedDate({ start: info.startStr, end: info.endStr });
-    setModalOpen(true);
-  };
-
-  const handleDateSelect = (info: SelectArg): void => {
-    let startDate = info.startStr;
-    let endDate = info.endStr;
-    const selectedDate = new Date(endDate);
-    selectedDate.setDate(selectedDate.getDate() - 1);
-    const adjustedDate = selectedDate.toISOString().split("T")[0];
-    setSelectedDate({ start: startDate, end: adjustedDate });
-    const hasEventInRange = events.some((event) => {
-      if (event.color === "leave-event" || event.color === "holiday-event") {
-        const eventStart = new Date(event.start);
-        const eventEnd = new Date(event.end);
-        const rangeStart = new Date(startDate);
-        const rangeEnd = new Date(adjustedDate);
-        return eventStart <= rangeEnd && eventEnd > rangeStart;
-      }
-      return false;
-    });
-    if (hasEventInRange) {
-      setIsQuestionmessageBoxOpenLeaveEvent(true);
-    } else {
-      setModalOpen(true);
-    }
-  };
-
-  const handleAddTask = async (newTask: UserCalendarInsertDto): Promise<void> => {
-    try {
-      setIsLoading(true);
-      let conf = getConfiguration();
-      let api = new UserCalendarApi(conf);
-      let data = await api.apiUserCalendarPost(newTask);
-      let customYear = new Date(newTask.startDate).getFullYear();
-      let customMonth = new Date(newTask.startDate).getMonth() + 1;
-      lastFetchedKeyRef.current = "";
-      inFlightKeyRef.current = "";
-      fetchEvents(customYear, customMonth);
-    } catch (error) {
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleEditTask = async (updatedTask: UserCalendarListDto): Promise<void> => {
-    try {
-      let updateTask: UserCalendarUpdateDto = {
-        id: updatedTask.id,
-        name: updatedTask.name,
-        startDate: updatedTask.startDate,
-        endDate: updatedTask.endDate,
-        percentage: updatedTask.percentage,
-        customerRefId: updatedTask.customerRefId,
-        userAppId: updatedTask.userAppId,
-        description: updatedTask.description,
-        workLocation: updatedTask.workLocation,
-        isAvailable: updatedTask.isAvailable,
-      };
-      let conf = getConfiguration();
-      let api = new UserCalendarApi(conf);
-      let data = await api.apiUserCalendarPut(updateTask);
-      let customYear = new Date(updatedTask.startDate).getFullYear();
-      let customMonth = new Date(updatedTask.startDate).getMonth() + 1;
-      lastFetchedKeyRef.current = "";
-      inFlightKeyRef.current = "";
-      fetchEvents(customYear, customMonth);
-    } catch (error) {
-    }
-  };
-
-  const handleDeleteTask = async (
-    eventId: string | number,
-    eventStartDate: string,
-    eventEndDate: string
-  ): Promise<void> => {
-    try {
-      dispatchBusy({ isBusy: true });
-      let conf = getConfiguration();
-      let api = new UserCalendarApi(conf);
-      let data = await api.apiUserCalendarDelete(eventId.toString());
-      dispatchAlert({ message: "Görev başarıyla silindi", type: "Success" });
-      let customYear = new Date(eventStartDate).getFullYear();
-      let customMonth = new Date(eventStartDate).getMonth() + 1;
-      lastFetchedKeyRef.current = "";
-      inFlightKeyRef.current = "";
-      fetchEvents(customYear, customMonth);
-    } catch (error) {
-    } finally {
-      dispatchBusy({ isBusy: false });
-    }
-  };
-
-  // ── Custom event rendering ────────────────────────────────────────────────────
-
-  const renderEventContent = (eventInfo: EventContentArg) => {
-    const formatDate = (date: Date | null | undefined) => {
-      if (!date) {
-        return eventInfo.event.extendedProps.start || eventInfo.event.startStr;
-      }
-      try {
-        const year = date.getFullYear();
-        const month = String(date.getMonth() + 1).padStart(2, "0");
-        const day = String(date.getDate()).padStart(2, "0");
-        return `${year}-${month}-${day}`;
-      } catch (error) {
-        return eventInfo.event.extendedProps.start || eventInfo.event.startStr;
-      }
-    };
-
-    if (eventInfo.event.extendedProps.isLeave) {
-      return (
-        <div className="leave-event-simple">
-          <span className="leave-name-reason">
-            <strong title={`${eventInfo.event.title} - ${eventInfo.event.extendedProps.status}`}>
-              {eventInfo.event.extendedProps.firstName} {eventInfo.event.extendedProps.lastName}
-            </strong>
-            : {eventInfo.event.title}
-          </span>
-        </div>
-      );
-    }
-
-    if (eventInfo.event.extendedProps.isHoliday) {
-      return (
-        <div className="holiday-event-simple">
-          <span className="holiday-name" title={eventInfo.event.title}>
-            {eventInfo.event.title}
-          </span>
-        </div>
-      );
-    }
-
-    const userDisplay =
-      eventInfo.event.extendedProps.userAppDto ||
-      eventInfo.event.extendedProps.userAppDtoWithoutPhoto ||
-      null;
-    const taskData: UserCalendarListDto = {
-      id: eventInfo.event.id,
-      name: eventInfo.event.title,
-      startDate: eventInfo.event.extendedProps.startDate || formatDate(eventInfo.event.start),
-      endDate: eventInfo.event.extendedProps.endDate || formatDate(eventInfo.event.end),
-      description: eventInfo.event.extendedProps.description || "",
-      customerRef: eventInfo.event.extendedProps.customerRef || null,
-      color: eventInfo.event.extendedProps.color || "",
-      userAppDto: eventInfo.event.extendedProps.userAppDto || null,
-      customerRefId: eventInfo.event.extendedProps.customerRefId || null,
-      userAppId: eventInfo.event.extendedProps.userAppId || null,
-      percentage: eventInfo.event.extendedProps.percentage || "0",
-      workLocation: eventInfo.event.extendedProps.workLocation || null,
-      userAppDtoWithoutPhoto: eventInfo.event.extendedProps.userAppDtoWithoutPhoto || null,
-      isAvailable: eventInfo.event.extendedProps.isAvailable || false,
-    };
-    const photoUserId = taskData.userAppId || userDisplay?.id;
-    const cachedPhoto = photoUserId ? userPhotoById[photoUserId] : undefined;
-    const initials = getUserInitials(userDisplay?.firstName, userDisplay?.lastName);
-
-    return (
-      <div className="custom-event-container" style={{ backgroundColor: taskData.color }}>
-        <div className="available-button">
-          <div className="available-status-indicator">
-            {taskData.isAvailable ? (
-              <div className="available-status available">
-                <Check className="w-3 h-3" style={{ backgroundColor: "rgba(104,216,108,0.9)" }} />
-                <span className="text-xs">Müsait</span>
-              </div>
-            ) : (
-              <div className="available-status unavailable" style={{ visibility: "hidden" }}>
-                <X className="w-3 h-3" />
-                <span className="text-xs">Müsait Değil</span>
-              </div>
-            )}
-          </div>
-        </div>
-
-        <div className="action-buttons">
-          <div
-            className="action-button edit"
-            onClick={(e: React.MouseEvent) => {
-              e.stopPropagation();
-              setSelectedEvent({
-                id: taskData.id,
-                name: taskData.name || "",
-                startDate: taskData.startDate || "",
-                endDate: taskData.endDate || "",
-                color: taskData.color || "",
-                customerRef: taskData.customerRef || null,
-                description: taskData.description || "",
-                userAppDto: taskData.userAppDto || null,
-                customerRefId: taskData.customerRefId || null,
-                userAppId: taskData.userAppId || null,
-                percentage: taskData.percentage || "0",
-                workLocation: taskData.workLocation || null,
-                userAppDtoWithoutPhoto: taskData.userAppDtoWithoutPhoto || null,
-                isAvailable: taskData.isAvailable || false,
-              });
-              setModalEventOpen(true);
-            }}
-          >
-            <Pencil className="w-2.5 h-2.5" />
-          </div>
-
-          <div
-            className="action-button delete"
-            onClick={(e: React.MouseEvent) => {
-              e.stopPropagation();
-              handleMessageBoxOpen(
-                eventInfo.event.id,
-                eventInfo.event.extendedProps.startDate || formatDate(eventInfo.event.start),
-                eventInfo.event.extendedProps.endDate || formatDate(eventInfo.event.end)
-              );
-            }}
-          >
-            <X className="w-2.5 h-2.5" />
-          </div>
-        </div>
-
-        <div className="event-content">
-          {eventInfo.timeText && <div className="event-time">{eventInfo.timeText}</div>}
-          <div className="event-title">
-            {userDisplay && (
-              <div className="flex items-center gap-1 mb-0.5">
-                {cachedPhoto ? (
-                  <img
-                    src={cachedPhoto}
-                    alt={`${userDisplay.firstName ?? ""} ${userDisplay.lastName ?? ""}`}
-                    className="w-7 h-7 rounded-full object-cover border border-white/30 mr-1 shrink-0"
-                  />
-                ) : (
-                  <div className="w-7 h-7 rounded-full flex items-center justify-center text-[10px] font-semibold bg-white/25 border border-white/30 mr-1 shrink-0">
-                    {initials}
-                  </div>
-                )}
-                <span className="text-[11px] font-semibold opacity-95">
-                  {userDisplay.firstName} {userDisplay.lastName}
-                </span>
-              </div>
-            )}
-            {taskData.name}
-          </div>
-          {taskData.customerRef && (
-            <div className="event-client">{taskData.customerRef.name}</div>
-          )}
-        </div>
-      </div>
-    );
-  };
-
-  const handleUserClick = (user: UserApp) => {
-    setTimeout(() => {
-      setSelectedUsers((prevUsers) => {
-        const isAlreadySelected = prevUsers.some((u) => u.id === user.id);
-        if (isAlreadySelected) {
-          return prevUsers.filter((u) => u.id !== user.id);
-        } else {
-          return [...prevUsers, user];
-        }
-      });
-    }, 0);
-  };
+  // ── Event fetching with AbortController ─────────────────────────────────────
 
   const fetchEvents = useCallback(
     async (customYear?: number, customMonth?: number) => {
-      if (!selectedDepartment && !selectedLevel && selectedFieldUsers.length === 0) return;
-
       const userIds =
         selectedUsers.length > 0
-          ? selectedUsers.map((user) => user.id)
-          : teamUsers.map((user) => user.id);
+          ? selectedUsers.map((user) => user.id).filter(Boolean)
+          : teamUsers.map((user) => user.id).filter(Boolean);
+
       if (userIds.length === 0) {
         lastFetchedKeyRef.current = "";
         inFlightKeyRef.current = "";
@@ -844,6 +351,10 @@ function CalendarPage(): JSX.Element {
       const rangeKey = `${months.map((item) => `${item.year}-${item.month}`).join(",")}|${[...userIds].sort().join(",")}`;
       if (lastFetchedKeyRef.current === rangeKey || inFlightKeyRef.current === rangeKey) return;
 
+      abortControllerRef.current?.abort();
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+
       inFlightKeyRef.current = rangeKey;
       const requestId = ++fetchRequestRef.current;
 
@@ -851,19 +362,28 @@ function CalendarPage(): JSX.Element {
         dispatchBusy({ isBusy: true });
         const conf = getConfiguration();
         const api = new UserCalendarApi(conf);
-        const userEmails = selectedUsers.map((user) => user.email);
+        const targetUsers = selectedUsers.length > 0 ? selectedUsers : teamUsers;
+        const userEmails = targetUsers.map((user) => user.email).filter(Boolean) as string[];
+        const requestOptions = { signal: controller.signal };
 
         const [leaveSettled, taskSettled] = await Promise.all([
           Promise.allSettled(
             months.map((item) =>
-              api.apiUserCalendarGetEmployeeLeavesByMonthlyGet(item.year, item.month, userEmails)
+              api.apiUserCalendarGetEmployeeLeavesByMonthlyGet(
+                item.year,
+                item.month,
+                userEmails,
+                requestOptions
+              )
             )
           ),
           Promise.allSettled(
-            months.map((item) => api.apiUserCalendarGetByUsersGet(item.year, item.month, userIds))
+            months.map((item) =>
+              api.apiUserCalendarGetByUsersGet(item.year, item.month, userIds as string[], requestOptions)
+            )
           ),
         ]);
-        if (requestId !== fetchRequestRef.current) return;
+        if (requestId !== fetchRequestRef.current || controller.signal.aborted) return;
 
         const leaveResponses = leaveSettled.flatMap((item) =>
           item.status === "fulfilled" ? [item.value] : []
@@ -897,54 +417,42 @@ function CalendarPage(): JSX.Element {
         const holidayItems: HolidayItem[] = [];
 
         leaveResponses.forEach((response) => {
-          const userLeavesAndHolidays = response?.data as any;
-          if (userLeavesAndHolidays && typeof userLeavesAndHolidays === "object") {
-            if (userLeavesAndHolidays.holidays && Array.isArray(userLeavesAndHolidays.holidays)) {
-              holidayItems.push(...userLeavesAndHolidays.holidays);
-            }
-            for (const key in userLeavesAndHolidays) {
-              if (key === "holidays" && Array.isArray(userLeavesAndHolidays[key])) {
-                holidayItems.push(...userLeavesAndHolidays[key]);
-              } else if (key === "leaves" && Array.isArray(userLeavesAndHolidays[key])) {
-                leaveItems.push(...userLeavesAndHolidays[key]);
-              }
-            }
-          }
-          if (userLeavesAndHolidays && Array.isArray(userLeavesAndHolidays)) {
-            userLeavesAndHolidays.forEach((item: any) => {
-              if (item.leaves && Array.isArray(item.leaves)) {
-                leaveItems.push(...item.leaves);
-              } else if (Array.isArray(item)) {
-                leaveItems.push(...item);
-              }
-              if (item.holidays && Array.isArray(item.holidays)) {
-                holidayItems.push(...item.holidays);
-              }
+          const payload = response?.data as any;
+          if (!payload) return;
+          if (Array.isArray(payload)) {
+            payload.forEach((item: any) => {
+              if (Array.isArray(item?.leaves)) leaveItems.push(...item.leaves);
+              else if (Array.isArray(item)) leaveItems.push(...item);
+              if (Array.isArray(item?.holidays)) holidayItems.push(...item.holidays);
             });
+          } else if (typeof payload === "object") {
+            if (Array.isArray(payload.holidays)) holidayItems.push(...payload.holidays);
+            if (Array.isArray(payload.leaves)) leaveItems.push(...payload.leaves);
           }
         });
 
         const uniqueLeaves = new Map<string, LeaveItem>();
-        leaveItems.forEach((leave: LeaveItem) => {
+        leaveItems.forEach((leave) => {
           const key = `${leave.pernr}-${leave.begda}-${leave.endda}`;
           if (!uniqueLeaves.has(key)) uniqueLeaves.set(key, leave);
         });
+
         const uniqueHolidays = new Map<string, HolidayItem>();
-        holidayItems.forEach((holiday: HolidayItem) => {
+        holidayItems.forEach((holiday) => {
           if (!uniqueHolidays.has(holiday.tarih)) uniqueHolidays.set(holiday.tarih, holiday);
         });
 
-        const leaveEvents = Array.from(uniqueLeaves.values()).map((leave: LeaveItem) => {
+        const leaveEvents = Array.from(uniqueLeaves.values()).map((leave) => {
           const endDate = new Date(leave.endda);
           endDate.setDate(endDate.getDate() + 1);
-          const adjustedEndDate = endDate.toISOString().split("T")[0];
           return {
             id: `leave-${leave.pernr}-${leave.begda}`,
             title: leave.atext,
             start: leave.begda,
-            end: adjustedEndDate,
+            end: endDate.toISOString().split("T")[0],
             allDay: true,
             color: "leave-event",
+            className: "leave-event",
             extendedProps: {
               isLeave: true,
               mail: leave.mail,
@@ -955,18 +463,17 @@ function CalendarPage(): JSX.Element {
           };
         });
 
-        const holidayEvents = Array.from(uniqueHolidays.values()).map((holiday: HolidayItem) => {
-          const startDate = holiday.tarih;
+        const holidayEvents = Array.from(uniqueHolidays.values()).map((holiday) => {
           const endDate = new Date(holiday.tarih);
           endDate.setDate(endDate.getDate() + 1);
-          const adjustedEndDate = endDate.toISOString().split("T")[0];
           return {
             id: `holiday-${holiday.tarih}`,
             title: holiday.resmi_Tatil,
-            start: startDate,
-            end: adjustedEndDate,
+            start: holiday.tarih,
+            end: endDate.toISOString().split("T")[0],
             allDay: true,
             color: "holiday-event",
+            className: "holiday-event",
             extendedProps: {
               isHoliday: true,
               holidayName: holiday.resmi_Tatil,
@@ -984,20 +491,20 @@ function CalendarPage(): JSX.Element {
 
         const photosFromTasks: Record<string, string> = {};
         const calendarEvents = Array.from(tasksById.values()).map((task: any) => {
-          const selectedDate = new Date(task.endDate);
-          selectedDate.setDate(selectedDate.getDate() + 1);
-          const adjustedDate = selectedDate.toISOString();
-          const endDate = task.endDate == task.startDate ? task.endDate : adjustedDate;
-          // Prefer lightweight DTO; never keep base64 photo blobs in FullCalendar event state.
+          const endObj = new Date(task.endDate);
+          endObj.setDate(endObj.getDate() + 1);
+          const endDate = task.endDate === task.startDate ? task.endDate : endObj.toISOString();
           const lightUserDto = task.userAppDtoWithoutPhoto
             ? task.userAppDtoWithoutPhoto
             : task.userAppDto
               ? stripUserPhoto(task.userAppDto)
               : null;
+
           if (task.userAppDto?.id && task.userAppDto?.photo) {
             const src = toJpegDataUrl(task.userAppDto.photo);
             if (src) photosFromTasks[task.userAppDto.id] = src;
           }
+
           return {
             id: task.id,
             title: task.name,
@@ -1005,19 +512,19 @@ function CalendarPage(): JSX.Element {
             end: endDate,
             allDay: true,
             className: task.color,
-            isAvailable: task.isAvailable,
             extendedProps: {
               customerRef: task.customerRef,
               customerRefId: task.customerRefId,
               description: task.description,
               startDate: task.startDate,
-              endDate: endDate,
+              endDate: task.endDate,
               color: task.color,
               userAppDto: lightUserDto,
               userAppDtoWithoutPhoto: task.userAppDtoWithoutPhoto ?? lightUserDto,
               userAppId: task.userAppId,
               percentage: task.percentage,
               workLocation: task.workLocation,
+              isAvailable: Boolean(task.isAvailable),
             },
           };
         });
@@ -1025,18 +532,21 @@ function CalendarPage(): JSX.Element {
         if (failedRequests.length === 0) {
           lastFetchedKeyRef.current = rangeKey;
         } else {
-          console.error("Some calendar months failed to load", failedRequests.map((item) => item.reason));
+          console.error(
+            "Some calendar months failed to load",
+            failedRequests.map((item) => item.reason)
+          );
         }
-        setTimeout(() => {
-          if (requestId !== fetchRequestRef.current) return;
-          mergeUserPhotos(photosFromTasks);
-          setEvents([...calendarEvents, ...leaveEvents, ...holidayEvents]);
-        }, 0);
-      } catch (error) {
+
+        mergeUserPhotos(photosFromTasks);
+        setEvents([...calendarEvents, ...leaveEvents, ...holidayEvents]);
+      } catch (error: any) {
+        if (error?.name === "CanceledError" || error?.code === "ERR_CANCELED") return;
         if (requestId === fetchRequestRef.current) {
           inFlightKeyRef.current = "";
+          console.error("Failed to load calendar events", error);
+          dispatchAlert({ message: "Takvim görevleri yüklenirken bir hata oluştu", type: "Error" });
         }
-        console.error("Failed to load calendar events", error);
       } finally {
         if (requestId === fetchRequestRef.current) {
           inFlightKeyRef.current = "";
@@ -1044,13 +554,13 @@ function CalendarPage(): JSX.Element {
         }
       }
     },
-    [selectedUsers, teamUsers, selectedDepartment, selectedLevel, selectedFieldUsers, dispatchBusy, setEvents, mergeUserPhotos]
+    [selectedUsers, teamUsers, dispatchBusy, dispatchAlert, mergeUserPhotos]
   );
 
-  // Refetch when selection changes — but only after FullCalendar published a visible range
-  // so we don't fire a fallback 3-month request that duplicates datesSet.
+  // Debounced refetch when user selection changes (avoids request storms on rapid avatar clicks)
   useEffect(() => {
     if (selectedUsers.length === 0) {
+      abortControllerRef.current?.abort();
       lastFetchedKeyRef.current = "";
       inFlightKeyRef.current = "";
       setEvents([]);
@@ -1059,51 +569,220 @@ function CalendarPage(): JSX.Element {
     if (!visibleRangeRef.current) return;
     const timer = setTimeout(() => {
       void fetchEvents();
-    }, 0);
+    }, 250);
     return () => clearTimeout(timer);
   }, [selectedUsers, fetchEvents]);
+
+  useEffect(() => {
+    return () => {
+      abortControllerRef.current?.abort();
+    };
+  }, []);
+
+  // ── CRUD Handlers ───────────────────────────────────────────────────────────
+
+  const handleDateSelect = useCallback(
+    (info: SelectArg): void => {
+      const startDate = info.startStr;
+      const endObj = new Date(info.endStr);
+      endObj.setDate(endObj.getDate() - 1);
+      const adjustedDate = endObj.toISOString().split("T")[0];
+      setSelectedDate({ start: startDate, end: adjustedDate });
+
+      const hasConflict = events.some((event) => {
+        if (event.color === "leave-event" || event.color === "holiday-event") {
+          const eventStart = new Date(event.start);
+          const eventEnd = new Date(event.end);
+          const rangeStart = new Date(startDate);
+          const rangeEnd = new Date(adjustedDate);
+          return eventStart <= rangeEnd && eventEnd > rangeStart;
+        }
+        return false;
+      });
+
+      if (hasConflict) {
+        setIsLeaveConflictDialogOpen(true);
+      } else {
+        setModalOpen(true);
+      }
+    },
+    [events]
+  );
+
+  const handleAddTask = useCallback(
+    async (newTask: UserCalendarInsertDto): Promise<boolean> => {
+      try {
+        dispatchBusy({ isBusy: true });
+        const conf = getConfiguration();
+        const api = new UserCalendarApi(conf);
+        await api.apiUserCalendarPost(newTask);
+        dispatchAlert({ message: "Görev başarıyla eklendi", type: "Success" });
+        const customYear = new Date(newTask.startDate ?? "").getFullYear();
+        const customMonth = new Date(newTask.startDate ?? "").getMonth() + 1;
+        lastFetchedKeyRef.current = "";
+        inFlightKeyRef.current = "";
+        void fetchEvents(customYear, customMonth);
+        return true;
+      } catch (error) {
+        console.error("Failed to add task", error);
+        dispatchAlert({ message: "Görev eklenirken bir hata oluştu", type: "Error" });
+        return false;
+      } finally {
+        dispatchBusy({ isBusy: false });
+      }
+    },
+    [dispatchBusy, dispatchAlert, fetchEvents]
+  );
+
+  const handleEditTask = useCallback(
+    async (updatedTask: UserCalendarListDto): Promise<boolean> => {
+      try {
+        dispatchBusy({ isBusy: true });
+        const updateTask: UserCalendarUpdateDto = {
+          id: updatedTask.id,
+          name: updatedTask.name,
+          startDate: updatedTask.startDate,
+          endDate: updatedTask.endDate,
+          percentage: updatedTask.percentage,
+          customerRefId: updatedTask.customerRefId,
+          userAppId: updatedTask.userAppId,
+          description: updatedTask.description,
+          workLocation: updatedTask.workLocation,
+          isAvailable: updatedTask.isAvailable,
+        };
+        const conf = getConfiguration();
+        const api = new UserCalendarApi(conf);
+        await api.apiUserCalendarPut(updateTask);
+        dispatchAlert({ message: "Görev başarıyla güncellendi", type: "Success" });
+        const customYear = new Date(updatedTask.startDate ?? "").getFullYear();
+        const customMonth = new Date(updatedTask.startDate ?? "").getMonth() + 1;
+        lastFetchedKeyRef.current = "";
+        inFlightKeyRef.current = "";
+        void fetchEvents(customYear, customMonth);
+        return true;
+      } catch (error) {
+        console.error("Failed to update task", error);
+        dispatchAlert({ message: "Görev güncellenirken bir hata oluştu", type: "Error" });
+        return false;
+      } finally {
+        dispatchBusy({ isBusy: false });
+      }
+    },
+    [dispatchBusy, dispatchAlert, fetchEvents]
+  );
+
+  const handleDeleteTask = useCallback(
+    async (eventId: string, eventStartDate: string): Promise<void> => {
+      try {
+        dispatchBusy({ isBusy: true });
+        const conf = getConfiguration();
+        const api = new UserCalendarApi(conf);
+        await api.apiUserCalendarDelete(eventId);
+        dispatchAlert({ message: "Görev başarıyla silindi", type: "Success" });
+        const customYear = new Date(eventStartDate).getFullYear();
+        const customMonth = new Date(eventStartDate).getMonth() + 1;
+        lastFetchedKeyRef.current = "";
+        inFlightKeyRef.current = "";
+        void fetchEvents(customYear, customMonth);
+      } catch (error) {
+        console.error("Failed to delete task", error);
+        dispatchAlert({ message: "Görev silinirken bir hata oluştu", type: "Error" });
+      } finally {
+        dispatchBusy({ isBusy: false });
+      }
+    },
+    [dispatchBusy, dispatchAlert, fetchEvents]
+  );
+
+  const handleOpenDeleteDialog = useCallback(
+    (eventId: string, startDate: string, endDate: string) => {
+      setPendingDelete({ id: eventId, startDate, endDate });
+      setIsDeleteDialogOpen(true);
+    },
+    []
+  );
+
+  const handleCloseDeleteDialog = useCallback(
+    async (action: string) => {
+      if (action === "Evet" && pendingDelete) {
+        await handleDeleteTask(pendingDelete.id, pendingDelete.startDate);
+      }
+      setIsDeleteDialogOpen(false);
+      setPendingDelete(null);
+    },
+    [pendingDelete, handleDeleteTask]
+  );
+
+  const handleCloseLeaveConflictDialog = useCallback((action: string) => {
+    if (action === "Evet") {
+      setModalOpen(true);
+    }
+    setIsLeaveConflictDialogOpen(false);
+  }, []);
+
+  const handleOpenEditModal = useCallback((taskData: UserCalendarListDto) => {
+    setSelectedEvent(taskData);
+    setModalEventOpen(true);
+  }, []);
+
+  const handleEventClick = useCallback(
+    (clickInfo: { event: EventContentArg["event"] }) => {
+      if (clickInfo.event.extendedProps.isLeave || clickInfo.event.extendedProps.isHoliday) return;
+      handleOpenEditModal(extractTaskDtoFromEvent(clickInfo.event));
+    },
+    [handleOpenEditModal]
+  );
+
+  // ── Sidebar handlers ────────────────────────────────────────────────────────
+
+  const handleUserClick = useCallback((user: UserApp) => {
+    setSelectedUsers((prev) => {
+      const exists = prev.some((u) => u.id === user.id);
+      return exists ? prev.filter((u) => u.id !== user.id) : [...prev, user];
+    });
+  }, []);
 
   const handleGetUsers = async () => {
     if (!selectedDepartment && !selectedLevel && selectedFieldUsers.length === 0) {
       dispatchAlert({
-        message: "Lütfen bir departman veya seviye veya kullanıcı seçin",
+        message: "Lütfen bir departman, seviye veya kullanıcı seçin",
         type: "Error",
       });
       return;
     }
-    if (selectedDepartment || selectedLevel || selectedFieldUsers) {
-      try {
-        dispatchBusy({ isBusy: true });
-        let conf = getConfiguration();
-        let api = new UserCalendarApi(conf);
-        let userIds;
-        if (selectedFieldUsers) {
-          userIds = selectedFieldUsers.map((user) => user.id);
-        }
-        let data = await api.apiUserCalendarGetUsersByDepartmentAndLevelGet(
-          selectedDepartment?.id,
-          selectedLevel?.id,
-          userIds
-        );
-        const { users: lightUsers, photos } = collectAndStripUserPhotos(data.data ?? []);
-        mergeUserPhotos(photos);
-        if (hasPerm == false && isManager == false) {
-          setSelectedUsers(lightUsers);
-        }
-        setTeamUsers(lightUsers);
-      } catch (erorr) {
-        dispatchAlert({ message: "Bir hata oluştu" + erorr, type: "Error" });
-        dispatchBusy({ isBusy: false });
-      } finally {
-        dispatchBusy({ isBusy: false });
+    try {
+      dispatchBusy({ isBusy: true });
+      const conf = getConfiguration();
+      const api = new UserCalendarApi(conf);
+      const userIds =
+        selectedFieldUsers.length > 0
+          ? (selectedFieldUsers.map((user) => user.id).filter(Boolean) as string[])
+          : undefined;
+
+      const res = await api.apiUserCalendarGetUsersByDepartmentAndLevelGet(
+        selectedDepartment?.id,
+        selectedLevel?.id,
+        userIds
+      );
+      const { users: lightUsers, photos } = collectAndStripUserPhotos(res.data ?? []);
+      mergeUserPhotos(photos);
+      setTeamUsers(lightUsers);
+      if (!hasPerm && !isManager) {
+        setSelectedUsers(lightUsers);
+      } else if (lightUsers.length === 1) {
+        setSelectedUsers(lightUsers);
+      } else {
+        setSelectedUsers([]);
       }
-    } else {
-      setTeamUsers([]);
+    } catch (error) {
+      console.error("Failed to fetch users", error);
+      dispatchAlert({ message: "Kullanıcılar yüklenirken bir hata oluştu", type: "Error" });
+    } finally {
+      dispatchBusy({ isBusy: false });
     }
-    setSelectedUsers([]);
   };
 
-  const resetSelections = () => {
+  const handleResetSelections = () => {
     setSelectedUsers([]);
     setTeamUsers([]);
     if (hasPerm) {
@@ -1116,13 +795,6 @@ function CalendarPage(): JSX.Element {
     }
   };
 
-
-
-  const goToCalendar = () => {
-    navigate("/calendar");
-  };
-
-  // Stable datesSet: updating events must NOT remount FullCalendar (that re-fires datesSet).
   const handleDatesSet = useCallback(
     (dateInfo: DatesSetArg) => {
       const prev = visibleRangeRef.current;
@@ -1140,243 +812,402 @@ function CalendarPage(): JSX.Element {
     [selectedUsers.length, fetchEvents]
   );
 
-  // ── Render ────────────────────────────────────────────────────────────────────
+  // ── Memoized custom event renderer ──────────────────────────────────────────
+
+  const renderEventContent = useCallback(
+    (eventInfo: EventContentArg) => {
+      if (eventInfo.event.extendedProps.isLeave) {
+        return (
+          <div className="leave-event-simple">
+            <span
+              className="leave-name-reason"
+              title={`${eventInfo.event.extendedProps.firstName ?? ""} ${eventInfo.event.extendedProps.lastName ?? ""}: ${eventInfo.event.title} (${eventInfo.event.extendedProps.status ?? ""})`}
+            >
+              <strong>
+                {eventInfo.event.extendedProps.firstName} {eventInfo.event.extendedProps.lastName}
+              </strong>
+              : {eventInfo.event.title}
+            </span>
+          </div>
+        );
+      }
+
+      if (eventInfo.event.extendedProps.isHoliday) {
+        return (
+          <div className="holiday-event-simple">
+            <span className="holiday-name" title={eventInfo.event.title}>
+              {eventInfo.event.title}
+            </span>
+          </div>
+        );
+      }
+
+      const taskData = extractTaskDtoFromEvent(eventInfo.event);
+      const userDisplay = taskData.userAppDto || taskData.userAppDtoWithoutPhoto || null;
+      const photoUserId = taskData.userAppId || userDisplay?.id;
+      const cachedPhoto = photoUserId ? userPhotoById[photoUserId] : undefined;
+      const initials = getUserInitials(userDisplay?.firstName, userDisplay?.lastName);
+
+      return (
+        <div
+          className="custom-event-container"
+          style={{ backgroundColor: taskData.color || "#4f46e5" }}
+        >
+          <div className="action-buttons">
+            <button
+              type="button"
+              className="action-button edit"
+              aria-label="Görevi düzenle"
+              title="Düzenle"
+              onClick={(e) => {
+                e.stopPropagation();
+                handleOpenEditModal(taskData);
+              }}
+            >
+              <Pencil className="size-2.5" aria-hidden />
+            </button>
+            <button
+              type="button"
+              className="action-button delete"
+              aria-label="Görevi sil"
+              title="Sil"
+              onClick={(e) => {
+                e.stopPropagation();
+                handleOpenDeleteDialog(
+                  eventInfo.event.id,
+                  taskData.startDate || "",
+                  taskData.endDate || ""
+                );
+              }}
+            >
+              <X className="size-2.5" aria-hidden />
+            </button>
+          </div>
+
+          <div className="event-content">
+            {userDisplay && (
+              <div className="flex items-center gap-1.5">
+                {cachedPhoto ? (
+                  <img
+                    src={cachedPhoto}
+                    alt={`${userDisplay.firstName ?? ""} ${userDisplay.lastName ?? ""}`}
+                    className="size-5 shrink-0 rounded-full border border-white/40 object-cover"
+                  />
+                ) : (
+                  <div className="flex size-5 shrink-0 items-center justify-center rounded-full border border-white/40 bg-white/25 text-[9px] font-semibold text-white">
+                    {initials}
+                  </div>
+                )}
+                <span className="truncate text-[10.5px] font-semibold text-white/95">
+                  {userDisplay.firstName} {userDisplay.lastName}
+                </span>
+              </div>
+            )}
+            <div className="event-title" title={taskData.name}>
+              {taskData.name}
+            </div>
+            {taskData.customerRef?.name && (
+              <div className="event-client" title={taskData.customerRef.name}>
+                {taskData.customerRef.name}
+              </div>
+            )}
+            {taskData.isAvailable && (
+              <span className="available-pill">
+                <Check className="size-2.5" aria-hidden />
+                Müsait
+              </span>
+            )}
+          </div>
+        </div>
+      );
+    },
+    [userPhotoById, handleOpenEditModal, handleOpenDeleteDialog]
+  );
+
+  const selectedUserIds = useMemo(
+    () => new Set(selectedUsers.map((u) => u.id)),
+    [selectedUsers]
+  );
+
+  const getDeptLabel = useCallback((o: TicketDepartmensListDto) => o.departmentText ?? "", []);
+  const getLevelLabel = useCallback((o: any) => o.description ?? "", []);
+  const getUserLabel = useCallback(
+    (o: UserApp) => `${o.firstName ?? ""} ${o.lastName ?? ""}`.trim(),
+    []
+  );
+  const getUserSearchText = useCallback(
+    (o: UserApp) => `${o.firstName ?? ""} ${o.lastName ?? ""} ${o.userName ?? ""}`,
+    []
+  );
+
+  // ── Render ──────────────────────────────────────────────────────────────────
 
   return (
     <DashboardLayout>
-      <div className="dashboard-content">
-        <DashboardNavbar />
+      <DashboardNavbar />
 
-        {/* ── Sidebar ── */}
-        <div className="team-members">
-          {/* Header */}
-          <div className="team-members__header">
-            <h5 className="team-members__title flex items-center gap-2">
-              <Button
-                type="button"
-                size="sm"
-                onClick={goToCalendar}
-                className="bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm px-2.5 py-2 rounded-lg transition-all hover:-translate-y-0.5 shrink-0"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </Button>
-              Departman Üyeleri
-            </h5>
-            <div className="team-members__count">{teamUsers.length} Üye</div>
-          </div>
-
-          {/* Department filter */}
-          <div className="team-members__department-select">
-            <SearchableSelect
-              options={departmentData}
-              value={selectedDepartment}
-              onChange={(val) => setSelectedDepartment(val)}
-              getLabel={(o) => o.departmentText ?? ""}
-              label="Departman"
-              placeholder="Departman seçiniz..."
-              disabled={hasPerm == false}
-            />
-          </div>
-
-          {/* Level filter */}
-          {(hasPerm == true || isManager == true) && (
-            <div className="team-members__department-select">
-              <SearchableSelect
-                options={levelData}
-                value={selectedLevel}
-                onChange={(val) => setSelectedLevel(val)}
-                getLabel={(o) => o.description ?? ""}
-                label="Seviye"
-                placeholder="Seviye seçiniz..."
-              />
-            </div>
-          )}
-
-          {/* User multi-select (admin/perm only) */}
-          {hasPerm == true && (
-            <div className="mb-3">
-              <UserMultiSelectField
-                options={userData}
-                value={selectedFieldUsers}
-                onChange={setSelectedFieldUsers}
-              />
-            </div>
-          )}
-
-          {/* Action buttons */}
-          <div className="flex justify-end items-center gap-2 mt-3 flex-wrap">
-            {(selectedDepartment || selectedLevel || selectedFieldUsers.length > 0) && (
-              <Button
-                type="button"
-                onClick={() => resetSelections()}
-                className="bg-pink-600 hover:bg-pink-700 text-white shadow-sm rounded-lg transition-all hover:-translate-y-0.5"
-              >
-                Sıfırla
-              </Button>
-            )}
+      <div className="mx-1 mt-1 space-y-3">
+        {/* Compact Top Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/60 bg-card px-4 py-3 shadow-sm">
+          <div className="flex items-center gap-2.5">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => navigate("/calendar")}
+              className="gap-1.5"
+            >
+              <ChevronLeft className="size-4" aria-hidden />
+              Listeye Dön
+            </Button>
 
             <Button
               type="button"
-              onClick={() => handleGetUsers()}
-              className="bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm rounded-lg transition-all hover:-translate-y-0.5"
+              size="sm"
+              variant="outline"
+              onClick={() => setSidebarOpen((prev) => !prev)}
+              aria-label={sidebarOpen ? "Üye panelini gizle" : "Üye panelini göster"}
+              className="gap-1.5"
             >
-              Getir
+              {sidebarOpen ? (
+                <PanelLeftClose className="size-4" aria-hidden />
+              ) : (
+                <PanelLeftOpen className="size-4" aria-hidden />
+              )}
+              <span className="hidden sm:inline">
+                {sidebarOpen ? "Paneli Gizle" : "Üyeler & Filtre"}
+              </span>
             </Button>
 
-            {teamUsers.length > 0 && (
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => {
-                  if (selectedUsers.length === teamUsers.length) {
-                    setSelectedUsers([]);
-                  } else {
-                    setSelectedUsers([...teamUsers]);
-                  }
-                }}
-                className="border-indigo-300 text-indigo-600 hover:bg-indigo-50 rounded-lg transition-all hover:-translate-y-0.5"
-              >
-                {selectedUsers.length === teamUsers.length ? "Tümünü Kaldır" : "Tümünü Seç"}
-              </Button>
-            )}
+            <span className="rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+              {selectedUsers.length} / {teamUsers.length} kişi seçili
+            </span>
           </div>
 
-          {/* User grid */}
-          <div className="team-members__scroll-container">
-            <TooltipProvider>
-              <div className="team-members__grid">
-                {teamUsers.map((user) => {
-                  const isSelected = selectedUsers.some((u) => u.id === user.id);
-                  const initials = getUserInitials(user.firstName, user.lastName);
-                  const cachedPhoto = user.id ? userPhotoById[user.id] : undefined;
+          {/* Color Legend */}
+          <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="size-2.5 rounded-full bg-green-500" />
+              Müsait
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="size-2.5 rounded border border-purple-300 bg-purple-100" />
+              İzinli
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="size-2.5 rounded border border-blue-300 bg-blue-100" />
+              Resmi Tatil
+            </span>
+          </div>
+        </div>
 
-                  return (
-                    <div key={user.id} className="team-members__avatar">
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <div>
-                            <div
-                              className={`avatar-container ${isSelected ? "selected" : ""}`}
-                              onClick={() => handleUserClick(user)}
-                              tabIndex={0}
-                              aria-label={`Select ${user.firstName} ${user.lastName}`}
-                              onKeyDown={(e) => {
-                                if (e.key === "Enter" || e.key === " ") {
-                                  e.preventDefault();
-                                  handleUserClick(user);
-                                }
-                              }}
-                            >
-                              {cachedPhoto ? (
-                                <img
-                                  src={cachedPhoto}
-                                  alt={`${user.firstName} ${user.lastName}`}
+        {/* Main Workspace: Collapsible Left Sidebar + Calendar */}
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
+          {sidebarOpen && (
+            <aside className="w-full shrink-0 rounded-xl border border-border/60 bg-card p-4 shadow-sm lg:w-80">
+              <div className="mb-4 flex items-center justify-between">
+                <h2 className="text-sm font-semibold text-foreground">Departman Üyeleri</h2>
+                <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+                  {teamUsers.length} Üye
+                </span>
+              </div>
+
+              <div className="space-y-3">
+                <CalendarSearchableSelect
+                  options={departmentData}
+                  value={selectedDepartment}
+                  onChange={setSelectedDepartment}
+                  getLabel={getDeptLabel}
+                  label="Departman"
+                  placeholder="Departman seçiniz..."
+                  disabled={!hasPerm}
+                />
+
+                {(hasPerm || isManager) && (
+                  <CalendarSearchableSelect
+                    options={levelData}
+                    value={selectedLevel}
+                    onChange={setSelectedLevel}
+                    getLabel={getLevelLabel}
+                    label="Seviye"
+                    placeholder="Seviye seçiniz..."
+                  />
+                )}
+
+                {hasPerm && (
+                  <CalendarMultiSelect
+                    options={userData}
+                    value={selectedFieldUsers}
+                    onChange={setSelectedFieldUsers}
+                    getLabel={getUserLabel}
+                    getSearchText={getUserSearchText}
+                    label="Kullanıcı"
+                    placeholder="Kullanıcı seçiniz..."
+                    searchPlaceholder="Ad veya kullanıcı adı ara..."
+                    showClearFooter
+                  />
+                )}
+
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={handleGetUsers}
+                    className="flex-1 bg-indigo-600 text-white shadow-sm hover:bg-indigo-700"
+                  >
+                    Getir
+                  </Button>
+
+                  {(selectedDepartment || selectedLevel || selectedFieldUsers.length > 0) && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={handleResetSelections}
+                    >
+                      Sıfırla
+                    </Button>
+                  )}
+
+                  {teamUsers.length > 0 && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        if (selectedUsers.length === teamUsers.length) {
+                          setSelectedUsers([]);
+                        } else {
+                          setSelectedUsers([...teamUsers]);
+                        }
+                      }}
+                      className="w-full border-indigo-200 text-indigo-600 hover:bg-indigo-50 dark:border-indigo-800 dark:text-indigo-300 dark:hover:bg-indigo-950/50"
+                    >
+                      {selectedUsers.length === teamUsers.length ? "Tümünü Kaldır" : "Tümünü Seç"}
+                    </Button>
+                  )}
+                </div>
+              </div>
+
+              {/* Member Avatar Grid */}
+              <div className="mt-4 max-h-[420px] overflow-y-auto rounded-lg border border-border/50 bg-muted/20 p-3">
+                {teamUsers.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center py-8 text-center">
+                    <Users className="mb-2 size-9 text-muted-foreground/40" aria-hidden />
+                    <p className="text-xs font-medium text-muted-foreground">
+                      Henüz departman üyesi listelenmedi.
+                    </p>
+                    <p className="mt-1 text-[11px] text-muted-foreground/75">
+                      Filtre seçip &ldquo;Getir&rdquo; butonuna tıklayın.
+                    </p>
+                  </div>
+                ) : (
+                  <TooltipProvider delayDuration={250}>
+                    <div className="grid grid-cols-3 gap-3">
+                      {teamUsers.map((user) => {
+                        const isSelected = selectedUserIds.has(user.id);
+                        const initials = getUserInitials(user.firstName, user.lastName);
+                        const cachedPhoto = user.id ? userPhotoById[user.id] : undefined;
+                        const fullName = `${user.firstName ?? ""} ${user.lastName ?? ""}`.trim();
+
+                        return (
+                          <Tooltip key={user.id}>
+                            <TooltipTrigger asChild>
+                              <button
+                                type="button"
+                                onClick={() => handleUserClick(user)}
+                                aria-pressed={isSelected}
+                                aria-label={fullName}
+                                className="group flex flex-col items-center rounded-lg p-1.5 text-center transition-colors hover:bg-accent/60 focus:outline-none focus:ring-2 focus:ring-indigo-400"
+                              >
+                                <span
                                   className={cn(
-                                    "w-10 h-10 rounded-full object-cover transition-all duration-300",
-                                    isSelected
-                                      ? "border-2 border-pink-500"
-                                      : "border-2 border-transparent"
-                                  )}
-                                />
-                              ) : (
-                                <div
-                                  className={cn(
-                                    "w-10 h-10 rounded-full flex items-center justify-center text-xs font-semibold transition-all duration-300 select-none",
-                                    isSelected
-                                      ? "bg-blue-500 text-white border-2 border-blue-500"
-                                      : "bg-slate-200 text-slate-600 border-2 border-slate-200"
+                                    "avatar-container",
+                                    isSelected && "selected"
                                   )}
                                 >
-                                  {initials}
-                                </div>
-                              )}
-                              {isSelected && (
-                                <div className="avatar-check-icon">
-                                  <Check className="w-2.5 h-2.5" />
-                                </div>
-                              )}
-                            </div>
-                            <div
-                              style={{
-                                fontSize: "10px",
-                                display: "flex",
-                                alignItems: "center",
-                                justifyContent: "center",
-                                marginTop: cachedPhoto ? "2px" : "10px",
-                              }}
-                            >
-                              <p>{user.firstName} {user.lastName}</p>
-                            </div>
-                          </div>
-                        </TooltipTrigger>
-                        <TooltipContent side="bottom" className="bg-white border border-slate-200 text-slate-800 shadow-md">
-                          <div className="text-xs">
-                            <p className="font-semibold">{user.firstName} {user.lastName}</p>
-                            {user.department && (
-                              <p className="text-slate-500 mt-0.5">{user.department}</p>
-                            )}
-                          </div>
-                        </TooltipContent>
-                      </Tooltip>
+                                  {cachedPhoto ? (
+                                    <img
+                                      src={cachedPhoto}
+                                      alt={fullName}
+                                      className="size-10 rounded-full object-cover"
+                                    />
+                                  ) : (
+                                    <div
+                                      className={cn(
+                                        "flex size-10 select-none items-center justify-center rounded-full text-xs font-semibold transition-colors",
+                                        isSelected
+                                          ? "bg-indigo-600 text-white"
+                                          : "bg-muted text-muted-foreground"
+                                      )}
+                                    >
+                                      {initials}
+                                    </div>
+                                  )}
+                                  {isSelected && (
+                                    <span className="avatar-check-icon">
+                                      <Check className="size-2.5" aria-hidden />
+                                    </span>
+                                  )}
+                                </span>
+                                <span className="mt-1.5 w-full truncate text-[11px] font-medium text-foreground">
+                                  {fullName}
+                                </span>
+                              </button>
+                            </TooltipTrigger>
+                            <TooltipContent side="bottom" className="border border-border bg-popover text-popover-foreground shadow-md">
+                              <div className="text-xs">
+                                <p className="font-semibold">{fullName}</p>
+                                {user.department && (
+                                  <p className="mt-0.5 text-muted-foreground">{user.department}</p>
+                                )}
+                              </div>
+                            </TooltipContent>
+                          </Tooltip>
+                        );
+                      })}
                     </div>
-                  );
-                })}
+                  </TooltipProvider>
+                )}
               </div>
-            </TooltipProvider>
+            </aside>
+          )}
 
-            {teamUsers.length === 0 && (
-              <div className="team-members__empty-state">
-                <Users className="team-members__empty-icon w-10 h-10 text-slate-300" />
-                <p className="team-members__empty-text">
-                  Henüz Departman Üyeleri bulunmamaktadır.
-                </p>
-                <p className="team-members__empty-subtext">
-                  Departman seçimi yaptıktan sonra üyeleri görüntüleyebilirsiniz.
-                </p>
-              </div>
-            )}
+          {/* Main Calendar Canvas */}
+          <div className="min-w-0 flex-1">
+            <Calendar
+              initialView="dayGridMonth"
+              initialDate={initialDate}
+              events={events}
+              selectable
+              editable={false}
+              eventStartEditable={false}
+              eventDurationEditable={false}
+              dayMaxEventRows={4}
+              select={handleDateSelect}
+              eventClick={handleEventClick}
+              eventContent={renderEventContent}
+              headerToolbar={CALENDAR_HEADER_TOOLBAR}
+              buttonText={CALENDAR_BUTTON_TEXT}
+              businessHours={CALENDAR_BUSINESS_HOURS}
+              weekends={true}
+              allDaySlot={true}
+              datesSet={handleDatesSet}
+            />
           </div>
         </div>
 
-        {/* ── Calendar ── */}
-        <div className="calendar-container">
-          <Calendar
-            initialView="dayGridMonth"
-            initialDate={getCurrentDate()}
-            events={events}
-            selectable
-            editable={false}
-            eventStartEditable={false}
-            eventDurationEditable={false}
-            select={handleDateSelect}
-            eventContent={renderEventContent}
-            headerToolbar={{
-              left: "prev,next today",
-              center: "title",
-              right: "",
-            }}
-            businessHours={{
-              daysOfWeek: [1, 2, 3, 4, 5],
-              startTime: "09:00",
-              endTime: "18:00",
-            }}
-            weekends={true}
-            allDaySlot={true}
-            handleWindowResize={false}
-            rerenderDelay={10}
-            datesSet={handleDatesSet}
-          />
-        </div>
-
-        {/* ── Modals ── */}
+        {/* Modals */}
         <TaskModal
           open={modalOpen}
           onClose={() => setModalOpen(false)}
           selectedDate={selectedDate}
           onAddTask={handleAddTask}
-          selectedUsers={selectedUsers.length == 1 ? selectedUsers[0] : null}
+          selectedUsers={selectedUsers.length === 1 ? selectedUsers[0] : null}
           hasPerm={hasPerm}
           personnelOptions={hasPerm ? userData : teamUsers}
+          clientOptions={clientOptions}
+          workLocationOptions={workLocationOptions}
         />
         <EventModal
           open={modalEventOpen}
@@ -1386,23 +1217,25 @@ function CalendarPage(): JSX.Element {
           onEditEvent={handleEditTask}
           hasPerm={hasPerm}
           personnelOptions={hasPerm ? userData : teamUsers}
+          clientOptions={clientOptions}
+          workLocationOptions={workLocationOptions}
         />
       </div>
 
       <CustomMessageBox
         titleText="Silme İşlemi"
-        contentText="Mevcut Event Silinecektir."
+        contentText="Mevcut görev silinecektir."
         type="warning"
-        isQuestionmessageBoxOpen={isQuestionmessageBoxOpen}
+        isQuestionmessageBoxOpen={isDeleteDialogOpen}
         warningText={{ text: "Bu işlem geri alınamaz. Emin misiniz?", color: "red" }}
-        handleCloseQuestionBox={handleCloseQuestionBox}
+        handleCloseQuestionBox={handleCloseDeleteDialog}
       />
       <CustomMessageBox
         titleText="İzin veya Tatil Çakışması"
         contentText="Bu tarihte izin veya resmi tatil bulunmaktadır. Devam etmek istiyor musunuz?"
         type="question"
-        isQuestionmessageBoxOpen={isQuestionmessageBoxOpenLeaveEvent}
-        handleCloseQuestionBox={handleCloseQuestionBoxLeaveEvent}
+        isQuestionmessageBoxOpen={isLeaveConflictDialogOpen}
+        handleCloseQuestionBox={handleCloseLeaveConflictDialog}
       />
     </DashboardLayout>
   );

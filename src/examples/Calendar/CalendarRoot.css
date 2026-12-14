@@ -1,0 +1,342 @@
+.fc-calendar-root {
+  height: 100%;
+  padding: 0;
+}
+
+.fc-calendar-root .fc-media-screen {
+  height: 100%;
+  color: #1e293b;
+}
+
+.fc-calendar-root.fc-calendar-dark .fc-media-screen {
+  color: #ffffff;
+}
+
+/* ── Toolbar ── */
+
+.fc-calendar-root .fc-toolbar {
+  padding: 0.75rem 1.25rem !important;
+  margin-bottom: 0 !important;
+  background-color: #f8fafc;
+  border-bottom: 1px solid #e2e8f0;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.fc-calendar-root.fc-calendar-dark .fc-toolbar {
+  background-color: #1e293b;
+  border-bottom-color: #334155;
+}
+
+.fc-calendar-root .fc-toolbar-title {
+  font-size: 1.0625rem !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.01em;
+  color: #0f172a;
+}
+
+.fc-calendar-root.fc-calendar-dark .fc-toolbar-title {
+  color: #f1f5f9;
+}
+
+/* ── Toolbar buttons: prev / next / view switchers ── */
+
+.fc-calendar-root .fc-button-primary {
+  background-color: #ffffff !important;
+  border: 1px solid #e2e8f0 !important;
+  color: #475569 !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05) !important;
+  border-radius: 0.5rem !important;
+  font-size: 0.8125rem !important;
+  font-weight: 500 !important;
+  height: 2rem !important;
+  padding: 0 0.75rem !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  transition: all 150ms ease !important;
+  opacity: 1 !important;
+}
+
+.fc-calendar-root .fc-prev-button,
+.fc-calendar-root .fc-next-button {
+  width: 2rem !important;
+  padding: 0 !important;
+}
+
+.fc-calendar-root .fc-button-primary:hover {
+  background-color: #f1f5f9 !important;
+  border-color: #cbd5e1 !important;
+  color: #1e293b !important;
+}
+
+.fc-calendar-root .fc-button-primary:focus,
+.fc-calendar-root .fc-button-primary:active {
+  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.15) !important;
+  outline: none !important;
+}
+
+.fc-calendar-root .fc-button-primary.fc-button-active {
+  background-color: #eef2ff !important;
+  border-color: #a5b4fc !important;
+  color: #4338ca !important;
+  font-weight: 600 !important;
+}
+
+.fc-calendar-root .fc-prev-button .fc-icon,
+.fc-calendar-root .fc-next-button .fc-icon {
+  font-size: 0.8rem !important;
+  color: inherit !important;
+}
+
+/* ── Toolbar button: today ── */
+
+.fc-calendar-root .fc-today-button {
+  background-color: #4f46e5 !important;
+  border-color: #4f46e5 !important;
+  color: #ffffff !important;
+  font-weight: 600 !important;
+  padding: 0 0.875rem !important;
+  box-shadow: 0 1px 3px rgba(79, 70, 229, 0.35) !important;
+}
+
+.fc-calendar-root .fc-today-button:hover:not(:disabled) {
+  background-color: #4338ca !important;
+  border-color: #4338ca !important;
+  color: #ffffff !important;
+}
+
+.fc-calendar-root .fc-today-button:disabled {
+  background-color: #4f46e5 !important;
+  border-color: #4f46e5 !important;
+  color: #ffffff !important;
+  opacity: 0.5 !important;
+  cursor: not-allowed !important;
+}
+
+.fc-calendar-root .fc-button-group {
+  gap: 0.25rem !important;
+}
+
+/* ── Column headers (day names) ── */
+
+.fc-calendar-root .fc-theme-standard thead tr th {
+  border-left: none;
+  border-right: none;
+  background-color: #f8fafc;
+}
+
+.fc-calendar-root.fc-calendar-dark .fc-theme-standard thead tr th {
+  background-color: #0f172a;
+}
+
+.fc-calendar-root .fc .fc-col-header-cell-cushion {
+  font-size: 0.75rem !important;
+  font-weight: 600 !important;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #64748b;
+  padding: 0.625rem 0 !important;
+  text-decoration: none !important;
+}
+
+.fc-calendar-root.fc-calendar-dark .fc .fc-col-header-cell-cushion {
+  color: #94a3b8;
+}
+
+/* ── Week number ── */
+
+.fc-calendar-root .fc-daygrid-week-number {
+  font-size: 0.65rem !important;
+  font-weight: 600 !important;
+  color: #818cf8 !important;
+  background: transparent !important;
+  padding: 0.25rem 0.375rem !important;
+  text-decoration: none !important;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.fc-calendar-root .fc-daygrid-week-number:hover {
+  color: #4f46e5 !important;
+}
+
+/* ── Day number & today highlight ── */
+
+.fc-calendar-root .fc .fc-daygrid-day-number {
+  color: #64748b;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  width: 100%;
+  text-align: center;
+  text-decoration: none !important;
+  padding: 0.3rem 0.5rem !important;
+}
+
+.fc-calendar-root.fc-calendar-dark .fc .fc-daygrid-day-number {
+  color: #cbd5e1;
+}
+
+.fc-calendar-root .fc .fc-day-today {
+  background-color: rgba(238, 242, 255, 0.7) !important;
+}
+
+.fc-calendar-root.fc-calendar-dark .fc .fc-day-today {
+  background-color: rgba(79, 70, 229, 0.12) !important;
+}
+
+.fc-calendar-root .fc .fc-day-today .fc-daygrid-day-number {
+  color: #4f46e5 !important;
+  font-weight: 700 !important;
+}
+
+.fc-calendar-root .fc .fc-day-sat,
+.fc-calendar-root .fc .fc-day-sun {
+  background-color: rgba(248, 250, 252, 0.65);
+}
+
+.fc-calendar-root .fc .fc-day-other .fc-daygrid-day-number {
+  opacity: 0.45;
+}
+
+/* ── Scrollgrid ── */
+
+.fc-calendar-root .fc-theme-standard .fc-scrollgrid {
+  border: none;
+}
+
+.fc-calendar-root .fc-theme-standard td,
+.fc-calendar-root .fc-theme-standard th {
+  border-color: #e2e8f0;
+}
+
+.fc-calendar-root .fc th {
+  text-align: center;
+}
+
+.fc-calendar-root .fc-scrollgrid-section.fc-scrollgrid-section-header > td,
+.fc-calendar-root
+  .fc-scrollgrid-section.fc-scrollgrid-section-body.fc-scrollgrid-section-liquid
+  > td {
+  border: none;
+}
+
+.fc-calendar-root .fc-scrollgrid-sync-table {
+  height: auto !important;
+}
+
+.fc-calendar-root .fc .fc-view-harness-active > .fc-view {
+  position: static;
+  height: 100%;
+}
+
+.fc-calendar-root .fc .fc-scroller-liquid-absolute {
+  position: static;
+}
+
+.fc-calendar-root .fc .fc-daygrid-day-frame {
+  min-height: 112px;
+}
+
+/* ── Events & popover ── */
+
+.fc-calendar-root .fc-daygrid-event {
+  margin: 0.1rem 0.15rem;
+  border: none;
+  border-radius: 0.375rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.fc-calendar-root .fc .fc-daygrid-body-unbalanced .fc-daygrid-day-events {
+  min-height: 2rem;
+}
+
+.fc-calendar-root .fc-event-title {
+  font-size: 0.75rem !important;
+  font-weight: 400 !important;
+  padding: 0.125rem 0.3rem 0.09rem !important;
+}
+
+.fc-calendar-root .fc .fc-daygrid-more-link {
+  color: #4f46e5;
+  font-size: 0.72rem;
+  font-weight: 600;
+  background-color: #eef2ff;
+  padding: 2px 6px;
+  border-radius: 0.375rem;
+  margin: 2px 3px;
+}
+
+.fc-calendar-root .fc .fc-popover {
+  border-radius: 0.75rem;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.15);
+  z-index: 40;
+}
+
+.fc-calendar-root .fc .fc-popover-header {
+  background-color: #f8fafc;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #1e293b;
+}
+
+/* ── Event color classes ── */
+
+.fc-calendar-root .event-primary {
+  background-image: linear-gradient(195deg, #ec407a, #d81b60);
+}
+.fc-calendar-root .event-primary * {
+  color: #ffffff;
+}
+
+.fc-calendar-root .event-secondary {
+  background-image: linear-gradient(195deg, #747b8a, #495361);
+}
+.fc-calendar-root .event-secondary * {
+  color: #ffffff;
+}
+
+.fc-calendar-root .event-info {
+  background-image: linear-gradient(195deg, #49a3f1, #1a73e8);
+}
+.fc-calendar-root .event-info * {
+  color: #ffffff;
+}
+
+.fc-calendar-root .event-success {
+  background-image: linear-gradient(195deg, #66bb6a, #43a047);
+}
+.fc-calendar-root .event-success * {
+  color: #ffffff;
+}
+
+.fc-calendar-root .event-warning {
+  background-image: linear-gradient(195deg, #ffa726, #fb8c00);
+}
+.fc-calendar-root .event-warning * {
+  color: #ffffff;
+}
+
+.fc-calendar-root .event-error {
+  background-image: linear-gradient(195deg, #ef5350, #e53935);
+}
+.fc-calendar-root .event-error * {
+  color: #ffffff;
+}
+
+.fc-calendar-root .event-light {
+  background-image: linear-gradient(195deg, #ced4da, #ebeff4);
+}
+.fc-calendar-root .event-light * {
+  color: #344767;
+}
+
+.fc-calendar-root .event-dark {
+  background-image: linear-gradient(195deg, #42424a, #191919);
+}
+.fc-calendar-root .event-dark * {
+  color: #ffffff;
+}
