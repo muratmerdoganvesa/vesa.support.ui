@@ -382,35 +382,35 @@ const ProjectStatsKanbanCard = ({
               </Button>
             )}
 
-            {isSimulated && (
-              <>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  className="size-7 text-rose-600 hover:bg-rose-100 hover:text-rose-700"
-                  aria-label="Plan kartını düzenle"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onEditSimulated?.(item);
-                  }}
-                >
-                  <Pencil className="size-3" />
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  className="size-7 text-rose-600 hover:bg-rose-100 hover:text-rose-700"
-                  aria-label="Plan kartını sil"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onDeleteSimulated?.(item);
-                  }}
-                >
-                  <Trash2 className="size-3" />
-                </Button>
-              </>
+            {isSimulated && onEditSimulated && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                className="size-7 text-rose-600 hover:bg-rose-100 hover:text-rose-700"
+                aria-label="Plan kartını düzenle"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onEditSimulated(item);
+                }}
+              >
+                <Pencil className="size-3" />
+              </Button>
+            )}
+            {isSimulated && onDeleteSimulated && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                className="size-7 text-rose-600 hover:bg-rose-100 hover:text-rose-700"
+                aria-label="Plan kartını sil"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onDeleteSimulated(item);
+                }}
+              >
+                <Trash2 className="size-3" />
+              </Button>
             )}
           </div>
 

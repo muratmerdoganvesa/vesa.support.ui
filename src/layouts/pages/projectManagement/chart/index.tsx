@@ -2349,6 +2349,13 @@ function ProjectChart() {
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const isMyUserProjectsView = location.pathname.startsWith("/myUserProjects");
+  const isReadOnlyRoute = location.pathname.startsWith("/roProjectmanagementChart");
+  const isGanttReadOnly = isMyUserProjectsView || isReadOnlyRoute;
+  const ganttBackPath = isReadOnlyRoute
+    ? "/roProjectKanbanStatistic"
+    : isMyUserProjectsView
+      ? "/myUserProjects"
+      : "/projectmanagement";
 
   // Kritik ID'ler URL'de, display bilgileri state'te (F5 sonrası da çalışır);
   // yeni sekmede açılan linkler state taşımadığından wcn/pn/psn query param'ları fallback olarak kullanılır.
@@ -2472,7 +2479,7 @@ function ProjectChart() {
           "Şirket ve proje seçimi yapılmadığı için, dashboard sayfasına yönlendiriliyorsunuz.",
         type: "error",
       });
-      navigate(isMyUserProjectsView ? "/myUserProjects" : "/projectmanagement");
+      navigate(ganttBackPath);
       return;
     }
     // Önce kaynaklar (resources + modules) paralel yüklenir, ardından proje verisi çekilir.
@@ -2959,7 +2966,7 @@ function ProjectChart() {
     [] // eslint-disable-line react-hooks/exhaustive-deps
   );
 
-  const editSettings: EditSettingsModel = isMyUserProjectsView
+  const editSettings: EditSettingsModel = isGanttReadOnly
     ? {
         allowAdding: false,
         allowEditing: false,
@@ -2997,7 +3004,7 @@ function ProjectChart() {
     { type: "Notes" as DialogFieldType, headerText: "Notlar" },
     { type: "Custom" as DialogFieldType, headerText: "Modüller", fields: ["moduleIds"] },
   ];
-  const toolbarOptions = isMyUserProjectsView
+  const toolbarOptions = isGanttReadOnly
     ? [
         "ExpandAll",
         "CollapseAll",
@@ -3063,7 +3070,7 @@ function ProjectChart() {
   };
 
   const createTask = async (args: any, options?: CreateTaskOptions) => {
-    if (isMyUserProjectsView) return;
+    if (isGanttReadOnly) return;
     try {
       if (isProcessingTaskRef.current) {
         dispatchAlert({
@@ -3277,7 +3284,7 @@ function ProjectChart() {
 
   /** Kopyalanan görev adı ağacını, Add > Child kurallarıyla seçilen görevin altına ekler. */
   const pasteCopiedTasksAsChildren = async (parentTd: any) => {
-    if (isMyUserProjectsView) return;
+    if (isGanttReadOnly) return;
     if (isProcessingTaskRef.current) {
       dispatchAlert({
         message: "Bir görev işlemi sürüyor. Lütfen bekleyin.",
@@ -3402,7 +3409,7 @@ function ProjectChart() {
     args: any,
     options?: { skipFetch?: boolean },
   ): Promise<boolean> => {
-    if (isMyUserProjectsView) return false;
+    if (isGanttReadOnly) return false;
     if (isUpdatingTaskRef.current || isApplyingLocalPatchRef.current) return false;
     const nested = args?.taskData && typeof args.taskData === "object" ? args.taskData : null;
     const taskData = nested ? { ...nested, ...args } : args;
@@ -3557,7 +3564,7 @@ function ProjectChart() {
   };
 
   const deleteTask = async (args: any) => {
-    if (isMyUserProjectsView) return;
+    if (isGanttReadOnly) return;
     if (!Array.isArray(args) || args.length === 0) {
       dispatchAlert({
         message: "Silinecek görev bulunamadı.",
@@ -3626,7 +3633,7 @@ function ProjectChart() {
   };
 
   const actionBegin = async (args: any) => {
-    if (isMyUserProjectsView) {
+    if (isGanttReadOnly) {
       if (
         args.requestType === "beforeAdd" ||
         args.requestType === "beforeDelete" ||
@@ -3773,7 +3780,7 @@ function ProjectChart() {
   };
 
   const handleGanttRowDrop = (args: any) => {
-    if (isMyUserProjectsView) {
+    if (isGanttReadOnly) {
       args.cancel = true;
       return;
     }
@@ -3796,7 +3803,7 @@ function ProjectChart() {
   };
 
   const persistGanttRowDrop = async (args: any) => {
-    if (isMyUserProjectsView) return;
+    if (isGanttReadOnly) return;
     const dragged = collectDroppedGanttRecords(args);
     const tasks = projectDataRef.current;
     const draggedIds = dragged
@@ -3881,7 +3888,7 @@ function ProjectChart() {
   };
 
   const contextMenuItems = useMemo(() => {
-    if (isMyUserProjectsView) {
+    if (isGanttReadOnly) {
       return [
         "AutoFitAll",
         "AutoFit",
@@ -3925,7 +3932,7 @@ function ProjectChart() {
       { text: "Hide Column", target: ".e-gridheader", id: "hidecols" }
     );
     return items;
-  }, [isMyUserProjectsView]);
+  }, [isGanttReadOnly]);
 
   const handleCopyGanttTasks = (row: any) => {
     const tasks = projectDataRef.current;
@@ -4039,11 +4046,15 @@ function ProjectChart() {
     cell.innerHTML = renderProjectStatusCellHtml(args.data);
   };
   const handleBackClick = () => {
+    if (isReadOnlyRoute) {
+      navigate(ganttBackPath);
+      return;
+    }
     const workCompany: WorkCompanyDto = {
       id: workCompanyId ?? undefined,
       name: workCompanyName,
     };
-    navigate(isMyUserProjectsView ? "/myUserProjects" : "/projectmanagement", {
+    navigate(ganttBackPath, {
       state: {
         showTest: true,
         workCompany,
@@ -4086,7 +4097,11 @@ function ProjectChart() {
 
             <div className="flex flex-col gap-0.5">
               <span className="text-[10px] font-medium uppercase tracking-widest text-muted-foreground">
-                {isMyUserProjectsView ? "Görevlerim — Salt Okunur" : "Proje Gantt Grafiği"}
+                {isReadOnlyRoute
+                  ? "Proje Gantt — Salt Okunur"
+                  : isMyUserProjectsView
+                    ? "Görevlerim — Salt Okunur"
+                    : "Proje Gantt Grafiği"}
               </span>
               <div className="flex items-center gap-1 text-sm font-semibold text-foreground">
                 <span>{workCompanyName || "—"}</span>
@@ -4198,9 +4213,9 @@ function ProjectChart() {
           actionComplete={actionComplete}
           allowFiltering={true}
           allowSorting={true}
-          allowParentDependency={!isMyUserProjectsView}
-          allowReordering={!isMyUserProjectsView}
-          allowRowDragAndDrop={!isMyUserProjectsView}
+          allowParentDependency={!isGanttReadOnly}
+          allowReordering={!isGanttReadOnly}
+          allowRowDragAndDrop={!isGanttReadOnly}
           rowDrop={handleGanttRowDrop}
           allowResizing
           allowPdfExport={true}

@@ -49,6 +49,8 @@ import { useLocation } from "react-router-dom";
 
 const MY_PROJECTS_STATISTICS_PATH = "/myProjectsKanbanStatistics";
 const MY_PROJECTS_GANTT_PATH = "/myUserProjects/chart";
+const RO_PROJECT_KANBAN_STATISTIC_PATH = "/roProjectKanbanStatistic";
+const RO_PROJECT_MANAGEMENT_CHART_PATH = "/roProjectmanagementChart";
 
 type StatisticsViewTab = "kanban" | "people" | "modules";
 
@@ -333,7 +335,13 @@ const ProjectStatisticsTab = () => {
   const dispatchAlert = useAlert();
   const location = useLocation();
   const isMyProjectsView = location.pathname.startsWith(MY_PROJECTS_STATISTICS_PATH);
-  const ganttChartPath = isMyProjectsView ? MY_PROJECTS_GANTT_PATH : undefined;
+  const isReadOnlyView = location.pathname.startsWith(RO_PROJECT_KANBAN_STATISTIC_PATH);
+  const canMutatePlans = !isMyProjectsView && !isReadOnlyView;
+  const ganttChartPath = isMyProjectsView
+    ? MY_PROJECTS_GANTT_PATH
+    : isReadOnlyView
+      ? RO_PROJECT_MANAGEMENT_CHART_PATH
+      : undefined;
   const isMobile = useIsMobile();
   const [boardItems, setBoardItems] = useState<StatsBoardItem[]>([]);
   const [userDepartmentById, setUserDepartmentById] = useState<Map<string, string>>(new Map());
@@ -748,7 +756,7 @@ const ProjectStatisticsTab = () => {
 
                 {!isLoading && (
                   <div className="flex shrink-0 items-center gap-2">
-                    {!isMyProjectsView && (
+                    {canMutatePlans && (
                       <Button
                         type="button"
                         size="sm"
@@ -785,13 +793,13 @@ const ProjectStatisticsTab = () => {
                   expandedCardId={expandedCardId}
                   onToggleExpand={handleToggleExpand}
                   highlightPersonIds={filters.highlightPersonIds}
-                  onEditSimulated={isMyProjectsView ? undefined : handleEditSimulated}
-                  onDeleteSimulated={isMyProjectsView ? undefined : handleDeleteSimulated}
+                  onEditSimulated={canMutatePlans ? handleEditSimulated : undefined}
+                  onDeleteSimulated={canMutatePlans ? handleDeleteSimulated : undefined}
                   onChangeSimulatedStatus={
-                    isMyProjectsView ? undefined : handleChangeSimulatedStatus
+                    canMutatePlans ? handleChangeSimulatedStatus : undefined
                   }
-                  onAskStatusSuccess={handleAskStatusSuccess}
-                  onAskStatusError={handleAskStatusError}
+                  onAskStatusSuccess={canMutatePlans ? handleAskStatusSuccess : undefined}
+                  onAskStatusError={canMutatePlans ? handleAskStatusError : undefined}
                   ganttChartPath={ganttChartPath}
                 />
               ) : (
@@ -810,13 +818,13 @@ const ProjectStatisticsTab = () => {
                         expandedCardId={expandedCardId}
                         onToggleExpand={handleToggleExpand}
                         highlightPersonIds={filters.highlightPersonIds}
-                        onEditSimulated={isMyProjectsView ? undefined : handleEditSimulated}
-                        onDeleteSimulated={isMyProjectsView ? undefined : handleDeleteSimulated}
+                        onEditSimulated={canMutatePlans ? handleEditSimulated : undefined}
+                        onDeleteSimulated={canMutatePlans ? handleDeleteSimulated : undefined}
                         onChangeSimulatedStatus={
-                          isMyProjectsView ? undefined : handleChangeSimulatedStatus
+                          canMutatePlans ? handleChangeSimulatedStatus : undefined
                         }
-                        onAskStatusSuccess={handleAskStatusSuccess}
-                        onAskStatusError={handleAskStatusError}
+                        onAskStatusSuccess={canMutatePlans ? handleAskStatusSuccess : undefined}
+                        onAskStatusError={canMutatePlans ? handleAskStatusError : undefined}
                         ganttChartPath={ganttChartPath}
                       />
                     ))}
@@ -828,7 +836,7 @@ const ProjectStatisticsTab = () => {
         </div>
       </div>
 
-      {!isMyProjectsView && (
+      {canMutatePlans && (
         <SimulatedProjectPlanDialog
           open={isPlanDialogOpen}
           onOpenChange={setIsPlanDialogOpen}
