@@ -55,7 +55,7 @@ const Calendar = React.memo(function Calendar({ header, events: rawEvents, ...re
   }, [rawEvents]);
 
   return (
-    <div className="flex h-full flex-col overflow-hidden rounded-xl border border-border/70 bg-card shadow-sm [&_.fc-toolbar]:rounded-none">
+    <div className="flex h-auto flex-col overflow-visible rounded-xl border border-border/70 bg-card shadow-sm [&_.fc-toolbar]:rounded-none">
       {(header?.title || header?.date) && (
         <div className="shrink-0 px-5 pt-4 pb-1">
           {header?.title && (
@@ -85,8 +85,10 @@ const Calendar = React.memo(function Calendar({ header, events: rawEvents, ...re
           nextDayThreshold="00:00:00"
           handleWindowResize={true}
           windowResizeDelay={100}
-          height="100%"
           {...rest}
+          dayMaxEventRows={false}
+          dayMaxEvents={false}
+          height="auto"
           plugins={CALENDAR_PLUGINS}
           events={events}
         />

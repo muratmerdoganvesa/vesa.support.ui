@@ -1090,7 +1090,7 @@ function CalendarPage(): JSX.Element {
               </div>
 
               {/* Member Avatar Grid */}
-              <div className="mt-4 max-h-[420px] overflow-y-auto rounded-lg border border-border/50 bg-muted/20 p-3">
+              <div className="mt-4 rounded-lg border border-border/50 bg-muted/20 p-3">
                 {teamUsers.length === 0 ? (
                   <div className="flex flex-col items-center justify-center py-8 text-center">
                     <Users className="mb-2 size-9 text-muted-foreground/40" aria-hidden />

@@ -17,7 +17,8 @@ export const calendarOptions = {
     // Display Options
     displayEventTime: true,
     displayEventEnd: true,
-    dayMaxEventRows: true,
+    dayMaxEventRows: false,
+    dayMaxEvents: false,
     showNonCurrentDates: true,
     fixedWeekCount: false,
 
