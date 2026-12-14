@@ -186,6 +186,30 @@ const ApproveList = () => {
   const skipNextFilterFetchRef = useRef(true);
   const didMountRef = useRef(false);
   const filterDebounceRef = useRef<number | null>(null);
+  // Submit sırasında stale/default 0 gitmesin diye güncel adam/gün ref'te tutulur
+  const decisionManDayRef = useRef<number | null>(null);
+
+  const parsePositiveManDay = (raw: unknown): number | null => {
+    if (raw == null || String(raw).trim() === "") return null;
+    const parsed = Number(raw);
+    if (!Number.isFinite(parsed) || parsed === 0) return null;
+    return parsed;
+  };
+
+  const handleDecisionManDayChange = (value: string) => {
+    setDecisionManDay(value);
+    decisionManDayRef.current = parsePositiveManDay(value);
+  };
+
+  const resolveManDayForSubmit = (): string | null => {
+    const fromDecision = parsePositiveManDay(decisionManDay);
+    if (fromDecision != null) return String(fromDecision);
+    const fromRef = parsePositiveManDay(decisionManDayRef.current);
+    if (fromRef != null) return String(fromRef);
+    const fromLast = parsePositiveManDay(lastManDay);
+    if (fromLast != null) return String(fromLast);
+    return null;
+  };
 
   const currentPage = itemsPerPage > 0 ? Math.floor(itemOffset / itemsPerPage) : 0;
   const pageCount = itemsPerPage > 0 ? Math.ceil(approveDataCount / itemsPerPage) : 0;
@@ -285,38 +309,47 @@ const ApproveList = () => {
     }
   };
 
-  const fetchLastManDay = async (workflowHeadId: string) => {
+  const fetchLastManDay = async (workflowHeadId: string): Promise<number | null> => {
     try {
       const api = new WorkFlowItemApi(configuration);
       const response = await api.apiWorkFlowItemGetApproveItemsWorkFlowHeadIdGet(
         workflowHeadId
       );
-      const withManDay: ApproveItemsDto[] = [];
+      const withManDay: { item: ApproveItemsDto; value: number }[] = [];
+
+      // Tüm adımlardaki geçerli (>0) adam/gün kayıtlarını topla; hatalı "0" kayıtlarını yok say
       (response.data ?? []).forEach((item) => {
-        const first = item.approveItems?.[0];
-        if (first?.approvedUser_RuntimeNumberManDay != null) {
-          withManDay.push(first);
-        }
+        (item.approveItems ?? []).forEach((temp) => {
+          const value = parsePositiveManDay(temp?.approvedUser_RuntimeNumberManDay);
+          if (value != null) {
+            withManDay.push({ item: temp, value });
+          }
+        });
       });
 
       if (withManDay.length === 0) {
         setLastManDay(null);
         setDecisionManDay("");
-        return;
+        decisionManDayRef.current = null;
+        return null;
       }
 
+      // createdDate API'den string gelir; Date.getTime() ile en yeniyi seç
       withManDay.sort((a, b) => {
-        const tA = a.createdDate ? new Date(a.createdDate).getTime() : 0;
-        const tB = b.createdDate ? new Date(b.createdDate).getTime() : 0;
+        const tA = a.item.createdDate ? new Date(a.item.createdDate).getTime() : 0;
+        const tB = b.item.createdDate ? new Date(b.item.createdDate).getTime() : 0;
         return tB - tA;
       });
-      const latestValue = Number(withManDay[0].approvedUser_RuntimeNumberManDay);
-      if (!Number.isNaN(latestValue)) {
-        setLastManDay(latestValue);
-        setDecisionManDay(String(latestValue));
-      }
+
+      const latestValue = withManDay[0].value;
+      setLastManDay(latestValue);
+      setDecisionManDay(String(latestValue));
+      decisionManDayRef.current = latestValue;
+      return latestValue;
     } catch {
       setLastManDay(null);
+      decisionManDayRef.current = null;
+      return null;
     }
   };
 
@@ -520,8 +553,12 @@ const ApproveList = () => {
       note,
     };
 
-    if (action === "approve" && meta.config.supportsManDay && manDayValue.trim() !== "") {
-      continueDto.numberManDay = manDayValue.trim();
+    if (action === "approve" && meta.config.supportsManDay) {
+      const resolved = parsePositiveManDay(manDayValue);
+      if (resolved == null) {
+        throw new Error("Geçerli bir adam/gün giriniz. 0 ile onay yapılamaz.");
+      }
+      continueDto.numberManDay = String(resolved);
     }
 
     await workFlowApi.apiWorkFlowContiunePost(continueDto);
@@ -530,7 +567,7 @@ const ApproveList = () => {
     };
   };
 
-  const handleOpenSingleDecision = (
+  const handleOpenSingleDecision = async (
     row: ApproveItemsDto,
     action: "approve" | "reject"
   ) => {
@@ -540,16 +577,28 @@ const ApproveList = () => {
     setDecisionNote("");
     setDecisionManDay("");
     setLastManDay(null);
+    decisionManDayRef.current = null;
 
     const canEdit = emails.emails.some(
       (email) => email.trim().toLowerCase() === loginUserEmail
     );
     setIsManDayReadOnly(!canEdit);
 
+    // Race önleme: dialog, en güncel adam/gün yüklendikten sonra açılır
     if (action === "approve" && meta.config.supportsManDay) {
       const headId = row.workFlowItem?.workflowHead?.id;
       if (headId) {
-        void fetchLastManDay(String(headId));
+        dispatchBusy({ isBusy: true });
+        try {
+          await fetchLastManDay(String(headId));
+        } catch (error) {
+          dispatchAlert({
+            message: "Adam/gün bilgisi alınamadı: " + extractApiErrorMessage(error),
+            type: "Warning",
+          });
+        } finally {
+          dispatchBusy({ isBusy: false });
+        }
       }
     }
 
@@ -572,6 +621,22 @@ const ApproveList = () => {
     const isApprove = decisionMode === "approve" || decisionMode === "bulk_approve";
     const action: "approve" | "reject" = isApprove ? "approve" : "reject";
 
+    let manDayToSend = decisionManDay;
+    if (isApprove && decisionRows.length === 1) {
+      const meta = resolveApprovalMeta(decisionRows[0]);
+      if (meta.config.supportsManDay) {
+        const resolved = resolveManDayForSubmit();
+        if (resolved == null) {
+          dispatchAlert({
+            message: "Geçerli bir adam/gün giriniz. 0 ile onay yapılamaz.",
+            type: "Warning",
+          });
+          return;
+        }
+        manDayToSend = resolved;
+      }
+    }
+
     setDecisionSubmitting(true);
     dispatchBusy({ isBusy: true });
 
@@ -583,7 +648,7 @@ const ApproveList = () => {
             target,
             action,
             decisionNote,
-            decisionManDay
+            manDayToSend
           );
           setDecisionOpen(false);
           setSelectedRows((prev) => prev.filter((item) => item.id !== target.id));
@@ -1362,7 +1427,7 @@ const ApproveList = () => {
                                   <button
                                     type="button"
                                     title="Onayla"
-                                    onClick={() => handleOpenSingleDecision(row, "approve")}
+                                    onClick={() => void handleOpenSingleDecision(row, "approve")}
                                     className="w-7 h-7 flex items-center justify-center rounded-lg text-emerald-600 hover:bg-emerald-50 border border-transparent hover:border-emerald-200 transition-all"
                                     aria-label="Onayla"
                                   >
@@ -1371,7 +1436,7 @@ const ApproveList = () => {
                                   <button
                                     type="button"
                                     title="Reddet"
-                                    onClick={() => handleOpenSingleDecision(row, "reject")}
+                                    onClick={() => void handleOpenSingleDecision(row, "reject")}
                                     className="w-7 h-7 flex items-center justify-center rounded-lg text-rose-500 hover:bg-rose-50 border border-transparent hover:border-rose-200 transition-all"
                                     aria-label="Reddet"
                                   >
@@ -1590,7 +1655,7 @@ const ApproveList = () => {
         note={decisionNote}
         onNoteChange={setDecisionNote}
         manDay={decisionManDay}
-        onManDayChange={setDecisionManDay}
+        onManDayChange={handleDecisionManDayChange}
         lastManDay={lastManDay}
         isManDayReadOnly={isManDayReadOnly}
         submitting={decisionSubmitting}

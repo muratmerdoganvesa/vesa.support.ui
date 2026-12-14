@@ -13,6 +13,7 @@ import { Button } from "components/ui/button";
 import { Input } from "components/ui/input";
 import { Label } from "components/ui/label";
 import { RadioGroup, RadioGroupItem } from "components/ui/radio-group";
+import { Switch } from "components/ui/switch";
 import {
   Command,
   CommandEmpty,
@@ -37,6 +38,27 @@ type TicketSubProjectFormValues = {
   effortDuration: number | null;
   projectSubSupportType: ProjectSupportTypes;
   hasVesaconsUsers: boolean;
+  beginDate: string;
+  endDate: string;
+  isActive: boolean;
+  isCompleted: boolean;
+};
+
+const toDateInputValue = (value?: string | null): string => {
+  if (!value) return "";
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) {
+    return value.length >= 10 ? value.slice(0, 10) : "";
+  }
+  const year = parsed.getFullYear();
+  const month = String(parsed.getMonth() + 1).padStart(2, "0");
+  const day = String(parsed.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+};
+
+const toNullableDatePayload = (value: string): string | null => {
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
 };
 
 type TicketSubProjectDialogProps = {
@@ -60,6 +82,10 @@ const emptyForm = (supportType?: ProjectSupportTypes | null): TicketSubProjectFo
   effortDuration: null,
   projectSubSupportType: resolveSubProjectSupportType(supportType),
   hasVesaconsUsers: false,
+  beginDate: "",
+  endDate: "",
+  isActive: true,
+  isCompleted: false,
 });
 
 const TicketSubProjectDialog = ({
@@ -108,6 +134,10 @@ const TicketSubProjectDialog = ({
         effortDuration: editingItem.effortDuration,
         projectSubSupportType: resolveSubProjectSupportType(editingItem.projectSubSupportType),
         hasVesaconsUsers: Boolean(editingItem.hasVesaconsUsers),
+        beginDate: toDateInputValue(editingItem.beginDate),
+        endDate: toDateInputValue(editingItem.endDate),
+        isActive: editingItem.isActive !== false,
+        isCompleted: Boolean(editingItem.isCompleted),
       });
     } else {
       setValues(emptyForm(defaultSupportType));
@@ -200,11 +230,19 @@ const TicketSubProjectDialog = ({
   const handleSave = async () => {
     if (!values.name.trim()) return;
 
+    const beginDate = toNullableDatePayload(values.beginDate);
+    const endDate = toNullableDatePayload(values.endDate);
+    if (beginDate && endDate && endDate < beginDate) {
+      return;
+    }
+
     setIsSaving(true);
     try {
       await onSubmit({
         ...values,
         name: values.name.trim(),
+        beginDate: beginDate ?? "",
+        endDate: endDate ?? "",
       });
       onOpenChange(false);
     } finally {
@@ -212,9 +250,14 @@ const TicketSubProjectDialog = ({
     }
   };
 
+  const hasInvalidDateRange =
+    Boolean(values.beginDate) &&
+    Boolean(values.endDate) &&
+    values.endDate < values.beginDate;
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{isEdit ? "Alt Projeyi Düzenle" : "Alt Proje Ekle"}</DialogTitle>
         </DialogHeader>
@@ -523,6 +566,77 @@ const TicketSubProjectDialog = ({
               aria-label="Efor süresi (gün)"
             />
           </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="sub-project-begin-date">Başlangıç tarihi</Label>
+              <Input
+                id="sub-project-begin-date"
+                type="date"
+                value={values.beginDate}
+                onChange={(e) =>
+                  setValues((prev) => ({ ...prev, beginDate: e.target.value }))
+                }
+                aria-label="Başlangıç tarihi"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="sub-project-end-date">Bitiş tarihi</Label>
+              <Input
+                id="sub-project-end-date"
+                type="date"
+                value={values.endDate}
+                min={values.beginDate || undefined}
+                onChange={(e) =>
+                  setValues((prev) => ({ ...prev, endDate: e.target.value }))
+                }
+                aria-label="Bitiş tarihi"
+              />
+            </div>
+          </div>
+          {hasInvalidDateRange && (
+            <p className="text-xs text-destructive" role="alert">
+              Bitiş tarihi başlangıç tarihinden önce olamaz.
+            </p>
+          )}
+
+          <div className="flex items-center justify-between rounded-lg border border-input px-3 py-2">
+            <div className="space-y-0.5">
+              <Label htmlFor="sub-project-is-active" className="cursor-pointer font-normal">
+                Aktif
+              </Label>
+              <p className="text-xs text-muted-foreground">
+                Pasife alınırsa efor girişi durdurulabilir.
+              </p>
+            </div>
+            <Switch
+              id="sub-project-is-active"
+              checked={values.isActive}
+              onCheckedChange={(checked) =>
+                setValues((prev) => ({ ...prev, isActive: checked === true }))
+              }
+              aria-label="Alt proje aktif"
+            />
+          </div>
+
+          <div className="flex items-center justify-between rounded-lg border border-input px-3 py-2">
+            <div className="space-y-0.5">
+              <Label htmlFor="sub-project-is-completed" className="cursor-pointer font-normal">
+                Tamamlandı
+              </Label>
+              <p className="text-xs text-muted-foreground">
+                Tamamlandığında efor girişi kapatılır.
+              </p>
+            </div>
+            <Switch
+              id="sub-project-is-completed"
+              checked={values.isCompleted}
+              onCheckedChange={(checked) =>
+                setValues((prev) => ({ ...prev, isCompleted: checked === true }))
+              }
+              aria-label="Alt proje tamamlandı"
+            />
+          </div>
         </div>
 
         <DialogFooter>
@@ -531,7 +645,7 @@ const TicketSubProjectDialog = ({
           </Button>
           <Button
             type="button"
-            disabled={!values.name.trim() || isSaving}
+            disabled={!values.name.trim() || hasInvalidDateRange || isSaving}
             onClick={handleSave}
           >
             {isEdit ? "Güncelle" : "Kaydet"}

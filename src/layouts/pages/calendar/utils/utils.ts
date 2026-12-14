@@ -108,3 +108,30 @@ export const getFallbackVisibleMonths = (year?: number, month?: number): Calenda
   const baseMonth = month != null && !Number.isNaN(month) ? month : now.getMonth() + 1;
   return [-1, 0, 1].map((delta) => shiftCalendarMonth(baseYear, baseMonth, delta));
 };
+
+/** Build a data URL once; keep raw base64 out of repeated template strings. */
+export const toJpegDataUrl = (photo?: string | null): string | null => {
+  if (!photo) return null;
+  if (photo.startsWith("data:")) return photo;
+  return `data:image/jpeg;base64,${photo}`;
+};
+
+export const stripUserPhoto = <T extends { photo?: string | null }>(user: T): T => {
+  if (!user?.photo) return user;
+  return { ...user, photo: undefined };
+};
+
+/** Move base64 photos into a lookup map and return users without photo payloads. */
+export const collectAndStripUserPhotos = <T extends { id?: string | null; photo?: string | null }>(
+  users: T[]
+): { users: T[]; photos: Record<string, string> } => {
+  const photos: Record<string, string> = {};
+  const stripped = users.map((user) => {
+    if (user?.id && user.photo) {
+      const src = toJpegDataUrl(user.photo);
+      if (src) photos[user.id] = src;
+    }
+    return stripUserPhoto(user);
+  });
+  return { users: stripped, photos };
+};

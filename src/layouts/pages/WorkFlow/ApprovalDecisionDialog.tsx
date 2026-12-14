@@ -318,12 +318,13 @@ const ApprovalDecisionDialog = ({
               <Input
                 id="approval-man-day"
                 type="number"
-                step="0.5"
+                step="any"
                 min="0"
                 disabled={isManDayReadOnly || submitting}
                 value={manDay}
                 onChange={(e) => onManDayChange(e.target.value)}
                 placeholder="Adam/Gün giriniz"
+                aria-label="Adam/Gün"
                 onKeyDown={(e) => {
                   if (e.key === "e" || e.key === "E") e.preventDefault();
                 }}

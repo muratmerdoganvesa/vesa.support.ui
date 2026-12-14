@@ -15,6 +15,10 @@ export type TicketSubProjectDto = {
   projectSubSupportType: ProjectSupportTypes;
   /** Kullanıcı adında vesacons geçen giriş yapmış kullanıcı bu alt projeyi görür. */
   hasVesaconsUsers: boolean;
+  beginDate: string | null;
+  endDate: string | null;
+  isActive: boolean;
+  isCompleted: boolean;
   createdDate?: string | null;
 };
 
@@ -26,12 +30,18 @@ export type TicketSubProjectPayload = {
   effortDuration: number | null;
   projectSubSupportType: ProjectSupportTypes;
   hasVesaconsUsers: boolean;
+  beginDate: string | null;
+  endDate: string | null;
+  isActive: boolean;
+  isCompleted: boolean;
 };
 
 export type TicketSubProjectDraftPayload = Omit<TicketSubProjectPayload, "ticketProjectId">;
 
-const toBool = (value: unknown): boolean =>
-  value === true || value === 1 || value === "1" || value === "true" || value === "True";
+const toBool = (value: unknown, fallback = false): boolean => {
+  if (value == null) return fallback;
+  return value === true || value === 1 || value === "1" || value === "true" || value === "True";
+};
 
 const toStringList = (value: unknown): string[] => {
   if (!Array.isArray(value)) return [];
@@ -43,6 +53,11 @@ const toSupportType = (value: unknown): ProjectSupportTypes => {
   const numeric = Number(value);
   if (!Number.isFinite(numeric)) return normalizeProjectSupportType(null);
   return normalizeProjectSupportType(numeric as ProjectSupportTypes);
+};
+
+const toNullableDate = (value: unknown): string | null => {
+  if (value == null || value === "") return null;
+  return String(value);
 };
 
 export const normalizeTicketSubProject = (item: Record<string, unknown>): TicketSubProjectDto => {
@@ -66,6 +81,10 @@ export const normalizeTicketSubProject = (item: Record<string, unknown>): Ticket
     effortDuration: Number.isFinite(effortDuration) ? effortDuration : null,
     projectSubSupportType: toSupportType(item.projectSubSupportType ?? item.ProjectSubSupportType),
     hasVesaconsUsers: toBool(item.hasVesaconsUsers ?? item.HasVesaconsUsers),
+    beginDate: toNullableDate(item.beginDate ?? item.BeginDate),
+    endDate: toNullableDate(item.endDate ?? item.EndDate),
+    isActive: toBool(item.isActive ?? item.IsActive, true),
+    isCompleted: toBool(item.isCompleted ?? item.IsCompleted),
     createdDate: (item.createdDate ?? item.CreatedDate) as string | null | undefined,
   };
 };

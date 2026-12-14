@@ -19,7 +19,15 @@ import {
   UserApi,
   UserAppDto,
 } from "api/generated/api";
-import { getCurrentDate, getFallbackVisibleMonths, getMonthsCoveringRange, getUserInitials } from "./utils/utils";
+import {
+  collectAndStripUserPhotos,
+  getCurrentDate,
+  getFallbackVisibleMonths,
+  getMonthsCoveringRange,
+  getUserInitials,
+  stripUserPhoto,
+  toJpegDataUrl,
+} from "./utils/utils";
 import { calendarOptions } from "./config/calendarConfig";
 import getConfiguration from "confiuration";
 import "./css/styles.css";
@@ -410,6 +418,13 @@ function CalendarPage(): JSX.Element {
   const [hasPerm, setHasPerm] = useState(false);
   const [isManager, setIsManager] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  /** Cached data-URL photos keyed by user id — keeps base64 out of calendar event state. */
+  const [userPhotoById, setUserPhotoById] = useState<Record<string, string>>({});
+
+  const mergeUserPhotos = useCallback((photos: Record<string, string>) => {
+    if (Object.keys(photos).length === 0) return;
+    setUserPhotoById((prev) => ({ ...prev, ...photos }));
+  }, []);
 
   // ── Event handlers & data fetching (unchanged) ────────────────────────────
 
@@ -450,59 +465,43 @@ function CalendarPage(): JSX.Element {
   };
 
   useEffect(() => {
-    const fetchIsManager = async () => {
-      let conf = getConfiguration();
-      let api1 = new UserCalendarApi(conf);
-      const permData = await api1.apiUserCalendarCheckUserIsManagerGet();
-      setIsManager(permData.data.perm);
-    };
-    const fetchHasPerm = async () => {
-      let conf = getConfiguration();
-      let api1 = new UserCalendarApi(conf);
-      const permData = await api1.apiUserCalendarCheckOtherDeptpermGet();
-      setHasPerm(permData.data.perm);
-      if (permData.data.perm == false) {
-        fetchUserDepartmentData();
-      } else {
-        fetchDepartmentData();
-      }
-    };
+    let cancelled = false;
+
     const fetchSelfID = async () => {
       let conf = getConfiguration();
       let api = new TicketApi(conf);
       let data = await api.apiTicketCheckPermGet();
-      setSelfID(data.data.id);
+      if (!cancelled) setSelfID(data.data.id);
     };
     const fetchDepartmentData = async () => {
       let conf = getConfiguration();
       let api3 = new TicketDepartmentsApi(conf);
       let response = await api3.apiTicketDepartmentsGetOnlyVesaDepartmentsGet();
-      setDepartmentData(response.data);
+      if (!cancelled) setDepartmentData(response.data);
     };
     const fetchLevelData = async () => {
       let conf = getConfiguration();
       let api = new UserApi(conf);
       let data = await api.apiUserUserLevelsGet();
-      setLevelData(data.data as any);
+      if (!cancelled) setLevelData(data.data as any);
     };
     const fetchUserData = async () => {
       let conf = getConfiguration();
       let api = new UserApi(conf);
       let data = await api.apiUserVesaUsersWithoutPhotoGet();
-      setUserData(data.data as any);
+      if (!cancelled) setUserData(data.data as any);
     };
-    const fetchUserDepartmentData = async () => {
+    const fetchUserDepartmentData = async (managerPerm: boolean) => {
       setIsLoading(true);
       dispatchBusy({ isBusy: true });
       let conf = getConfiguration();
       let api2 = new UserApi(conf);
       let response = await api2.apiUserUserDepartmentGet();
+      if (cancelled) return;
       setSelectedDepartment(response.data);
       try {
-        let api1 = new UserCalendarApi(conf);
-        const permData = await api1.apiUserCalendarCheckUserIsManagerGet();
-        if (permData.data.perm == false) {
-          let conf = getConfiguration();
+        // Reuse bootstrap manager result — avoid a second CheckUserIsManagerGet call.
+        if (managerPerm == false) {
           let api = new UserCalendarApi(conf);
           let userIds;
           if (selectedFieldUsers) {
@@ -513,26 +512,50 @@ function CalendarPage(): JSX.Element {
             selectedLevel?.id,
             userIds
           );
-          if (hasPerm == false && isManager == false) {
-            setSelectedUsers(data.data);
+          if (cancelled) return;
+          const { users: lightUsers, photos } = collectAndStripUserPhotos(data.data ?? []);
+          mergeUserPhotos(photos);
+          if (!managerPerm) {
+            setSelectedUsers(lightUsers);
           }
-          const filteredUsers: UserApp[] = [];
-          data.data.forEach((user: UserApp) => {
-            if (user) filteredUsers.push(user);
-          });
-          setTeamUsers(data.data);
+          setTeamUsers(lightUsers);
         }
       } catch (error) {
       } finally {
-        setIsLoading(false);
-        dispatchBusy({ isBusy: false });
+        if (!cancelled) {
+          setIsLoading(false);
+          dispatchBusy({ isBusy: false });
+        }
       }
     };
-    fetchIsManager();
-    fetchHasPerm();
-    fetchSelfID();
-    fetchLevelData();
-    fetchUserData();
+
+    const bootstrap = async () => {
+      const conf = getConfiguration();
+      const calendarApi = new UserCalendarApi(conf);
+      const [managerRes, permRes] = await Promise.all([
+        calendarApi.apiUserCalendarCheckUserIsManagerGet(),
+        calendarApi.apiUserCalendarCheckOtherDeptpermGet(),
+      ]);
+      if (cancelled) return;
+      const managerPerm = managerRes.data.perm;
+      const otherDeptPerm = permRes.data.perm;
+      setIsManager(managerPerm);
+      setHasPerm(otherDeptPerm);
+      if (otherDeptPerm == false) {
+        await fetchUserDepartmentData(managerPerm);
+      } else {
+        await fetchDepartmentData();
+      }
+    };
+
+    void bootstrap();
+    void fetchSelfID();
+    void fetchLevelData();
+    void fetchUserData();
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const handleDateClick = (info: DateClickArg): void => {
@@ -669,6 +692,10 @@ function CalendarPage(): JSX.Element {
       );
     }
 
+    const userDisplay =
+      eventInfo.event.extendedProps.userAppDto ||
+      eventInfo.event.extendedProps.userAppDtoWithoutPhoto ||
+      null;
     const taskData: UserCalendarListDto = {
       id: eventInfo.event.id,
       name: eventInfo.event.title,
@@ -685,6 +712,9 @@ function CalendarPage(): JSX.Element {
       userAppDtoWithoutPhoto: eventInfo.event.extendedProps.userAppDtoWithoutPhoto || null,
       isAvailable: eventInfo.event.extendedProps.isAvailable || false,
     };
+    const photoUserId = taskData.userAppId || userDisplay?.id;
+    const cachedPhoto = photoUserId ? userPhotoById[photoUserId] : undefined;
+    const initials = getUserInitials(userDisplay?.firstName, userDisplay?.lastName);
 
     return (
       <div className="custom-event-container" style={{ backgroundColor: taskData.color }}>
@@ -722,6 +752,7 @@ function CalendarPage(): JSX.Element {
                 userAppId: taskData.userAppId || null,
                 percentage: taskData.percentage || "0",
                 workLocation: taskData.workLocation || null,
+                userAppDtoWithoutPhoto: taskData.userAppDtoWithoutPhoto || null,
                 isAvailable: taskData.isAvailable || false,
               });
               setModalEventOpen(true);
@@ -748,15 +779,21 @@ function CalendarPage(): JSX.Element {
         <div className="event-content">
           {eventInfo.timeText && <div className="event-time">{eventInfo.timeText}</div>}
           <div className="event-title">
-            {taskData.userAppDto && (
+            {userDisplay && (
               <div className="flex items-center gap-1 mb-0.5">
-                <img
-                  src={`data:image/jpeg;base64,${taskData.userAppDto.photo}`}
-                  alt={`${taskData.userAppDto.firstName ?? ""} ${taskData.userAppDto.lastName ?? ""}`}
-                  className="w-7 h-7 rounded-full object-cover border border-white/30 mr-1 shrink-0"
-                />
+                {cachedPhoto ? (
+                  <img
+                    src={cachedPhoto}
+                    alt={`${userDisplay.firstName ?? ""} ${userDisplay.lastName ?? ""}`}
+                    className="w-7 h-7 rounded-full object-cover border border-white/30 mr-1 shrink-0"
+                  />
+                ) : (
+                  <div className="w-7 h-7 rounded-full flex items-center justify-center text-[10px] font-semibold bg-white/25 border border-white/30 mr-1 shrink-0">
+                    {initials}
+                  </div>
+                )}
                 <span className="text-[11px] font-semibold opacity-95">
-                  {taskData.userAppDto.firstName} {taskData.userAppDto.lastName}
+                  {userDisplay.firstName} {userDisplay.lastName}
                 </span>
               </div>
             )}
@@ -945,11 +982,22 @@ function CalendarPage(): JSX.Element {
           });
         });
 
+        const photosFromTasks: Record<string, string> = {};
         const calendarEvents = Array.from(tasksById.values()).map((task: any) => {
           const selectedDate = new Date(task.endDate);
           selectedDate.setDate(selectedDate.getDate() + 1);
           const adjustedDate = selectedDate.toISOString();
           const endDate = task.endDate == task.startDate ? task.endDate : adjustedDate;
+          // Prefer lightweight DTO; never keep base64 photo blobs in FullCalendar event state.
+          const lightUserDto = task.userAppDtoWithoutPhoto
+            ? task.userAppDtoWithoutPhoto
+            : task.userAppDto
+              ? stripUserPhoto(task.userAppDto)
+              : null;
+          if (task.userAppDto?.id && task.userAppDto?.photo) {
+            const src = toJpegDataUrl(task.userAppDto.photo);
+            if (src) photosFromTasks[task.userAppDto.id] = src;
+          }
           return {
             id: task.id,
             title: task.name,
@@ -965,7 +1013,8 @@ function CalendarPage(): JSX.Element {
               startDate: task.startDate,
               endDate: endDate,
               color: task.color,
-              userAppDto: task.userAppDto,
+              userAppDto: lightUserDto,
+              userAppDtoWithoutPhoto: task.userAppDtoWithoutPhoto ?? lightUserDto,
               userAppId: task.userAppId,
               percentage: task.percentage,
               workLocation: task.workLocation,
@@ -980,6 +1029,7 @@ function CalendarPage(): JSX.Element {
         }
         setTimeout(() => {
           if (requestId !== fetchRequestRef.current) return;
+          mergeUserPhotos(photosFromTasks);
           setEvents([...calendarEvents, ...leaveEvents, ...holidayEvents]);
         }, 0);
       } catch (error) {
@@ -994,9 +1044,11 @@ function CalendarPage(): JSX.Element {
         }
       }
     },
-    [selectedUsers, teamUsers, selectedDepartment, selectedLevel, selectedFieldUsers, dispatchBusy, setEvents]
+    [selectedUsers, teamUsers, selectedDepartment, selectedLevel, selectedFieldUsers, dispatchBusy, setEvents, mergeUserPhotos]
   );
 
+  // Refetch when selection changes — but only after FullCalendar published a visible range
+  // so we don't fire a fallback 3-month request that duplicates datesSet.
   useEffect(() => {
     if (selectedUsers.length === 0) {
       lastFetchedKeyRef.current = "";
@@ -1004,6 +1056,7 @@ function CalendarPage(): JSX.Element {
       setEvents([]);
       return;
     }
+    if (!visibleRangeRef.current) return;
     const timer = setTimeout(() => {
       void fetchEvents();
     }, 0);
@@ -1032,14 +1085,12 @@ function CalendarPage(): JSX.Element {
           selectedLevel?.id,
           userIds
         );
+        const { users: lightUsers, photos } = collectAndStripUserPhotos(data.data ?? []);
+        mergeUserPhotos(photos);
         if (hasPerm == false && isManager == false) {
-          setSelectedUsers(data.data);
+          setSelectedUsers(lightUsers);
         }
-        const filteredUsers: UserApp[] = [];
-        data.data.forEach((user: UserApp) => {
-          if (user) filteredUsers.push(user);
-        });
-        setTeamUsers(data.data);
+        setTeamUsers(lightUsers);
       } catch (erorr) {
         dispatchAlert({ message: "Bir hata oluştu" + erorr, type: "Error" });
         dispatchBusy({ isBusy: false });
@@ -1071,46 +1122,22 @@ function CalendarPage(): JSX.Element {
     navigate("/calendar");
   };
 
-  // ── Memoized Calendar ─────────────────────────────────────────────────────────
-
-  const MemoizedCalendar = useMemo(
-    () => (
-      <div className="calendar-container">
-        <Calendar
-          initialView="dayGridMonth"
-          initialDate={getCurrentDate()}
-          events={events}
-          selectable
-          editable={false}
-          eventStartEditable={false}
-          eventDurationEditable={false}
-          select={handleDateSelect}
-          eventContent={renderEventContent}
-          headerToolbar={{
-            left: "prev,next today",
-            center: "title",
-            right: "",
-          }}
-          businessHours={{
-            daysOfWeek: [1, 2, 3, 4, 5],
-            startTime: "09:00",
-            endTime: "18:00",
-          }}
-          weekends={true}
-          allDaySlot={true}
-          handleWindowResize={false}
-          rerenderDelay={10}
-          datesSet={(dateInfo: DatesSetArg) => {
-            // The grid includes the neighboring month's days that complete a week.
-            visibleRangeRef.current = { start: dateInfo.start, end: dateInfo.end };
-            if (selectedUsers.length > 0) {
-              void fetchEvents();
-            }
-          }}
-        />
-      </div>
-    ),
-    [events, selectedUsers, fetchEvents]
+  // Stable datesSet: updating events must NOT remount FullCalendar (that re-fires datesSet).
+  const handleDatesSet = useCallback(
+    (dateInfo: DatesSetArg) => {
+      const prev = visibleRangeRef.current;
+      visibleRangeRef.current = { start: dateInfo.start, end: dateInfo.end };
+      if (selectedUsers.length === 0) return;
+      if (
+        prev &&
+        prev.start.getTime() === dateInfo.start.getTime() &&
+        prev.end.getTime() === dateInfo.end.getTime()
+      ) {
+        return;
+      }
+      void fetchEvents();
+    },
+    [selectedUsers.length, fetchEvents]
   );
 
   // ── Render ────────────────────────────────────────────────────────────────────
@@ -1216,15 +1243,15 @@ function CalendarPage(): JSX.Element {
 
           {/* User grid */}
           <div className="team-members__scroll-container">
-            <div className="team-members__grid">
-              {teamUsers.map((user) => {
-                const isSelected = selectedUsers.some((u) => u.id === user.id);
-                const initials = getUserInitials(user.firstName, user.lastName);
-                const hasPhoto = user.photo && user.photo.length > 0;
+            <TooltipProvider>
+              <div className="team-members__grid">
+                {teamUsers.map((user) => {
+                  const isSelected = selectedUsers.some((u) => u.id === user.id);
+                  const initials = getUserInitials(user.firstName, user.lastName);
+                  const cachedPhoto = user.id ? userPhotoById[user.id] : undefined;
 
-                return (
-                  <div key={user.id} className="team-members__avatar">
-                    <TooltipProvider>
+                  return (
+                    <div key={user.id} className="team-members__avatar">
                       <Tooltip>
                         <TooltipTrigger asChild>
                           <div>
@@ -1240,9 +1267,9 @@ function CalendarPage(): JSX.Element {
                                 }
                               }}
                             >
-                              {hasPhoto ? (
+                              {cachedPhoto ? (
                                 <img
-                                  src={`data:image/jpeg;base64,${user.photo}`}
+                                  src={cachedPhoto}
                                   alt={`${user.firstName} ${user.lastName}`}
                                   className={cn(
                                     "w-10 h-10 rounded-full object-cover transition-all duration-300",
@@ -1275,10 +1302,10 @@ function CalendarPage(): JSX.Element {
                                 display: "flex",
                                 alignItems: "center",
                                 justifyContent: "center",
-                                marginTop: hasPhoto ? "2px" : "10px",
+                                marginTop: cachedPhoto ? "2px" : "10px",
                               }}
                             >
-                              <p>{user.firstName}</p>
+                              <p>{user.firstName} {user.lastName}</p>
                             </div>
                           </div>
                         </TooltipTrigger>
@@ -1291,11 +1318,11 @@ function CalendarPage(): JSX.Element {
                           </div>
                         </TooltipContent>
                       </Tooltip>
-                    </TooltipProvider>
-                  </div>
-                );
-              })}
-            </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </TooltipProvider>
 
             {teamUsers.length === 0 && (
               <div className="team-members__empty-state">
@@ -1312,7 +1339,34 @@ function CalendarPage(): JSX.Element {
         </div>
 
         {/* ── Calendar ── */}
-        {MemoizedCalendar}
+        <div className="calendar-container">
+          <Calendar
+            initialView="dayGridMonth"
+            initialDate={getCurrentDate()}
+            events={events}
+            selectable
+            editable={false}
+            eventStartEditable={false}
+            eventDurationEditable={false}
+            select={handleDateSelect}
+            eventContent={renderEventContent}
+            headerToolbar={{
+              left: "prev,next today",
+              center: "title",
+              right: "",
+            }}
+            businessHours={{
+              daysOfWeek: [1, 2, 3, 4, 5],
+              startTime: "09:00",
+              endTime: "18:00",
+            }}
+            weekends={true}
+            allDaySlot={true}
+            handleWindowResize={false}
+            rerenderDelay={10}
+            datesSet={handleDatesSet}
+          />
+        </div>
 
         {/* ── Modals ── */}
         <TaskModal
@@ -1321,6 +1375,8 @@ function CalendarPage(): JSX.Element {
           selectedDate={selectedDate}
           onAddTask={handleAddTask}
           selectedUsers={selectedUsers.length == 1 ? selectedUsers[0] : null}
+          hasPerm={hasPerm}
+          personnelOptions={hasPerm ? userData : teamUsers}
         />
         <EventModal
           open={modalEventOpen}
@@ -1328,6 +1384,8 @@ function CalendarPage(): JSX.Element {
           selectedDate={selectedDate}
           selectedEvent={selectedEvent}
           onEditEvent={handleEditTask}
+          hasPerm={hasPerm}
+          personnelOptions={hasPerm ? userData : teamUsers}
         />
       </div>
 
