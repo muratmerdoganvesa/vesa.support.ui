@@ -107,6 +107,7 @@ function CalendarList() {
   const [isManager, setIsManager] = useState(false);
   const [userDepartment, setUserDepartment] = useState<TicketDepartmensListDto | null>(null);
   const [departmentsData, setDepartmentsData] = useState<TicketDepartmensListDto[]>([]);
+  const [companyDepartments, setCompanyDepartments] = useState<TicketDepartmensListDto[]>([]);
   const [positionsData, setPositionsData] = useState<any[]>([]);
   const [levelData, setLevelData] = useState<any[]>([]);
 
@@ -151,10 +152,11 @@ function CalendarList() {
         const posApi = new PositionsApi(conf);
         const userApi = new UserApi(conf);
 
-        const [permRes, managerRes, deptRes, posRes, levelRes] = await Promise.all([
+        const [permRes, managerRes, deptRes, companyDeptRes, posRes, levelRes] = await Promise.all([
           calApi.apiUserCalendarCheckOtherDeptpermGet(),
           calApi.apiUserCalendarCheckUserIsManagerGet(),
           deptApi.apiTicketDepartmentsGetOnlyVesaDepartmentsGet(),
+          deptApi.apiTicketDepartmentsAllFilteredCompanyGet(VESA_COMPANY_ID),
           posApi.apiPositionsGetPositionsByCompanyGet(VESA_COMPANY_ID),
           userApi.apiUserUserLevelsGet(),
         ]);
@@ -165,6 +167,7 @@ function CalendarList() {
         setHasPerm(otherDeptPerm);
         setIsManager(Boolean(managerRes.data.perm));
         setDepartmentsData(deptRes.data ?? []);
+        setCompanyDepartments(companyDeptRes.data ?? []);
         setPositionsData(posRes.data ?? []);
         setLevelData((levelRes.data as any) ?? []);
 
@@ -267,11 +270,11 @@ function CalendarList() {
 
   const departmentMap = useMemo(() => {
     const map = new Map<string, string>();
-    departmentsData.forEach((d) => {
-      if (d?.id) map.set(String(d.id), d.departmentText ?? "");
+    [...companyDepartments, ...departmentsData].forEach((d) => {
+      if (d?.id && d.departmentText) map.set(String(d.id), d.departmentText);
     });
     return map;
-  }, [departmentsData]);
+  }, [companyDepartments, departmentsData]);
 
   const positionMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -552,10 +555,6 @@ function CalendarList() {
       );
     }
 
-    const mainTask = tasks[0];
-    const mainColor = getTaskColor(mainTask.percentage);
-    const mainLabel = `${mainTask.name ?? ""}${mainTask.customerRef?.name ? ` - ${mainTask.customerRef.name}` : ""}`;
-
     const holidayBadge = holiday && (
       <div className="flex items-center rounded border border-blue-200 bg-blue-50 px-2 py-0.5 dark:border-blue-900 dark:bg-blue-950/50">
         <span className="truncate text-[11px] font-medium text-blue-700 dark:text-blue-300">
@@ -572,101 +571,42 @@ function CalendarList() {
       </div>
     );
 
-    if (tasks.length === 1) {
-      return (
-        <div className="w-full space-y-1">
-          {holidayBadge}
-          {leaveBadge}
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                onClick={() => handleOpenTaskEdit(mainTask)}
-                className="flex w-full cursor-pointer items-center justify-between gap-1 rounded-md px-2 py-1 text-left text-xs text-white transition-opacity hover:opacity-90"
-                style={{ backgroundColor: mainColor }}
-              >
-                <span className="truncate font-medium">{mainLabel}</span>
-                {mainTask.isAvailable && <AvailableBadge />}
-              </button>
-            </TooltipTrigger>
-            <TooltipContent
-              side="top"
-              className="max-w-[300px] rounded-lg border border-border bg-popover p-2 text-popover-foreground shadow-lg"
-            >
-              <p className="break-words text-xs font-medium">{mainLabel}</p>
-              {mainTask.percentage != null && (
-                <p className="mt-0.5 text-[11px] text-muted-foreground">
-                  Yoğunluk: %{mainTask.percentage} · Düzenlemek için tıklayın
-                </p>
-              )}
-            </TooltipContent>
-          </Tooltip>
-        </div>
-      );
-    }
-
     return (
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <div className="w-full space-y-1">
-            {holidayBadge}
-            {leaveBadge}
-            <button
-              type="button"
-              onClick={() => handleOpenTaskEdit(mainTask)}
-              className="flex w-full cursor-pointer items-center justify-between gap-1 rounded-md px-2 py-1 text-left text-xs text-white transition-opacity hover:opacity-90"
-              style={{ backgroundColor: mainColor }}
-            >
-              <span className="truncate font-medium">{mainLabel}</span>
-              <div className="flex shrink-0 items-center gap-1">
-                {mainTask.isAvailable && <AvailableBadge />}
-                <span
-                  className="shrink-0 rounded bg-white px-1 py-0.5 text-[10px] font-bold leading-none"
-                  style={{ color: mainColor }}
-                >
-                  +{tasks.length - 1}
-                </span>
-              </div>
-            </button>
-          </div>
-        </TooltipTrigger>
-        <TooltipContent
-          side="top"
-          className="max-w-[320px] rounded-lg border border-border bg-popover p-2.5 text-popover-foreground shadow-lg"
-        >
-          <div className="space-y-1.5">
-            {holiday && (
-              <div className="rounded border border-blue-200 bg-blue-50 px-2 py-1 text-xs font-medium text-blue-700">
-                {holiday.resmi_Tatil}
-              </div>
-            )}
-            {leave && (
-              <div className="rounded border border-purple-200 bg-purple-50 px-2 py-1 text-xs font-medium text-purple-700">
-                {leave.atext}
-              </div>
-            )}
-            <p className="text-xs font-semibold text-muted-foreground">
-              Görevler ({tasks.length}):
-            </p>
-            {tasks.map((task: any, index: number) => {
-              const color = getTaskColor(task.percentage);
-              const label = `${task.name ?? ""}${task.customerRef?.name ? ` - ${task.customerRef.name}` : ""}`;
-              return (
+      <div className="w-full space-y-1">
+        {holidayBadge}
+        {leaveBadge}
+        {tasks.map((task: any, index: number) => {
+          const color = getTaskColor(task.percentage);
+          const label = `${task.name ?? ""}${task.customerRef?.name ? ` - ${task.customerRef.name}` : ""}`;
+          return (
+            <Tooltip key={task.id ?? index}>
+              <TooltipTrigger asChild>
                 <button
-                  key={task.id ?? index}
                   type="button"
                   onClick={() => handleOpenTaskEdit(task)}
-                  className="flex w-full items-center justify-between gap-1 rounded-md px-2 py-1 text-left text-xs text-white hover:opacity-90"
+                  title={label}
+                  className="flex w-full cursor-pointer items-center justify-between gap-1 rounded-md px-2 py-1 text-left text-xs text-white transition-opacity hover:opacity-90"
                   style={{ backgroundColor: color }}
                 >
-                  <span className="break-words font-medium">{label}</span>
+                  <span className="truncate font-medium">{label}</span>
                   {task.isAvailable && <AvailableBadge />}
                 </button>
-              );
-            })}
-          </div>
-        </TooltipContent>
-      </Tooltip>
+              </TooltipTrigger>
+              <TooltipContent
+                side="top"
+                className="max-w-[300px] rounded-lg border border-border bg-popover p-2 text-popover-foreground shadow-lg"
+              >
+                <p className="break-words text-xs font-medium">{label}</p>
+                {task.percentage != null && (
+                  <p className="mt-0.5 text-[11px] text-muted-foreground">
+                    Yoğunluk: %{task.percentage} · Düzenlemek için tıklayın
+                  </p>
+                )}
+              </TooltipContent>
+            </Tooltip>
+          );
+        })}
+      </div>
     );
   };
 
