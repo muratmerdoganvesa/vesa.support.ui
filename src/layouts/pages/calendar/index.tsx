@@ -1183,7 +1183,6 @@ function CalendarPage(): JSX.Element {
               editable={false}
               eventStartEditable={false}
               eventDurationEditable={false}
-              dayMaxEventRows={4}
               select={handleDateSelect}
               eventClick={handleEventClick}
               eventContent={renderEventContent}
