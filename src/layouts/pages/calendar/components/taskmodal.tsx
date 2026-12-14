@@ -12,7 +12,6 @@ import {
 import { clientData, getWorkLocationData, IWorkLocation } from "../controller";
 import { useAlert } from "layouts/pages/hooks/useAlert";
 import getConfiguration from "confiuration";
-import { fetchUserData } from "layouts/pages/queryBuild/controller/custom/apiCalls";
 import { X, ClipboardPaste, Search, Check, ChevronDown } from "lucide-react";
 import { Button } from "components/ui/button";
 import {
@@ -22,6 +21,7 @@ import {
   DialogTitle,
 } from "components/ui/dialog";
 import { cn } from "lib/utils";
+import { collectAndStripUserPhotos } from "../utils/utils";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -31,6 +31,10 @@ interface TaskModalProps {
   selectedDate: { start: string; end: string };
   selectedUsers: UserApp;
   onAddTask: (task: UserCalendarInsertDto) => void;
+  /** Parent already resolved this — skip duplicate CheckOtherDeptpermGet. */
+  hasPerm?: boolean;
+  /** Parent user list (already without photos when available). */
+  personnelOptions?: UserApp[];
 }
 
 // ─── Shared SearchableSelect ──────────────────────────────────────────────────
@@ -170,6 +174,8 @@ export default function TaskModal({
   selectedDate,
   selectedUsers,
   onAddTask,
+  hasPerm,
+  personnelOptions,
 }: TaskModalProps) {
   const [title, setTitle] = useState("");
   const [isAvailable, setIsAvailable] = useState(false);
@@ -210,44 +216,60 @@ export default function TaskModal({
 
   // ── Effects ────────────────────────────────────────────────────────────────
 
+  const modalDataLoadedRef = useRef(false);
+
+  // Load modal lookup data only when opened; reuse parent lists when provided.
   useEffect(() => {
+    if (!open || modalDataLoadedRef.current) return;
+    modalDataLoadedRef.current = true;
+
     const fetchClientData = async () => {
       const data = await clientData();
       setClientFetchData(data);
     };
     fetchClientData();
 
-    const fetchHasPerm = async () => {
-      let conf = getConfiguration();
-      let api1 = new UserCalendarApi(conf);
-      const permData = await api1.apiUserCalendarCheckOtherDeptpermGet();
-      if (permData.data.perm == false) {
-        fetchUsersData();
-      } else {
-        fetchUserAppData();
-      }
-    };
-    fetchHasPerm();
-
     const fetchUserAppData = async () => {
       let conf = getConfiguration();
       let api = new UserApi(conf);
       let data = await api.apiUserVesaUsersWithoutPhotoGet();
-      setUserAppFetchData(data.data);
+      setUserAppFetchData(data.data ?? []);
     };
 
     const fetchUsersData = async () => {
       let conf = getConfiguration();
       let api = new UserCalendarApi(conf);
       let data = await api.apiUserCalendarGetUsersByDepartmentAndLevelGet();
-      setUserAppFetchData(data.data);
+      const { users } = collectAndStripUserPhotos(data.data ?? []);
+      setUserAppFetchData(users);
     };
+
+    if (personnelOptions && personnelOptions.length > 0) {
+      const { users } = collectAndStripUserPhotos(personnelOptions);
+      setUserAppFetchData(users);
+    } else if (hasPerm === true) {
+      void fetchUserAppData();
+    } else if (hasPerm === false) {
+      void fetchUsersData();
+    } else {
+      const fetchHasPerm = async () => {
+        let conf = getConfiguration();
+        let api1 = new UserCalendarApi(conf);
+        const permData = await api1.apiUserCalendarCheckOtherDeptpermGet();
+        if (permData.data.perm == false) {
+          void fetchUsersData();
+        } else {
+          void fetchUserAppData();
+        }
+      };
+      void fetchHasPerm();
+    }
 
     const fetchWorkLocationData = async () => {
       getWorkLocationData().then((data) => setWorkLocationData(data));
     };
     fetchWorkLocationData();
-  }, []);
+  }, [open, hasPerm, personnelOptions]);
 
   useEffect(() => {
     if (selectedDate && open) {
@@ -396,7 +418,10 @@ export default function TaskModal({
 
   return (
     <Dialog open={open} onOpenChange={(isOpen) => { if (!isOpen) handleClose(); }}>
-      <DialogContent className="w-[95vw] max-w-[500px] max-h-[90vh] overflow-y-auto p-0 gap-0">
+      <DialogContent
+        showCloseButton={false}
+        className="w-[95vw] max-w-[500px] max-h-[90vh] overflow-y-auto p-0 gap-0"
+      >
 
         {/* Header */}
         <DialogHeader className="px-6 pt-5 pb-4 border-b border-slate-100">
