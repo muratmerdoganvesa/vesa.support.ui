@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { getFallbackVisibleMonths, getMonthsCoveringRange } from "./utils";
+import {
+  collectAndStripUserPhotos,
+  getFallbackVisibleMonths,
+  getMonthsCoveringRange,
+  toJpegDataUrl,
+} from "./utils";
 
 describe("getMonthsCoveringRange", () => {
   it("includes the next month when week 49 spills out of November 2026", () => {
@@ -48,5 +53,22 @@ describe("getFallbackVisibleMonths", () => {
       { year: 2026, month: 1 },
       { year: 2026, month: 2 },
     ]);
+  });
+});
+
+describe("collectAndStripUserPhotos", () => {
+  it("moves raw base64 into a data-URL map and clears photo on users", () => {
+    const { users, photos } = collectAndStripUserPhotos([
+      { id: "u1", photo: "AAAA" },
+      { id: "u2", photo: null },
+    ]);
+
+    expect(photos).toEqual({ u1: "data:image/jpeg;base64,AAAA" });
+    expect(users[0].photo).toBeUndefined();
+    expect(users[1].photo).toBeNull();
+  });
+
+  it("keeps existing data URLs as-is", () => {
+    expect(toJpegDataUrl("data:image/png;base64,BB")).toBe("data:image/png;base64,BB");
   });
 });
