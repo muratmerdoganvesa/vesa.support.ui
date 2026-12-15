@@ -139,6 +139,9 @@ export const getWaitingDaysToneClass = (days: number | null): string => {
   return "bg-slate-100 text-slate-600 ring-slate-200";
 };
 
+const normalizeForCustomerMatch = (value?: string | null): string =>
+  (value ?? "").toLocaleLowerCase("tr-TR").replace(/[^\p{L}\p{N}]/gu, "");
+
 const extractRequesterCompanyText = (createUser?: string | null): string => {
   const normalized = (createUser ?? "").trim().toLocaleLowerCase("tr-TR");
   if (!normalized) return "";
@@ -150,10 +153,10 @@ export const isCustomerManDayEnabled = (
   customerRefName?: string | null,
   allowedCustomers: readonly string[] = manDayCustomers.customers
 ): boolean => {
-  const normalizedCustomer = (customerRefName ?? "").trim().toLocaleLowerCase("tr-TR");
+  const normalizedCustomer = normalizeForCustomerMatch(customerRefName);
   if (!normalizedCustomer) return false;
   return allowedCustomers.some((entry) => {
-    const normalizedEntry = entry.trim().toLocaleLowerCase("tr-TR");
+    const normalizedEntry = normalizeForCustomerMatch(entry);
     return normalizedEntry.length > 0 && normalizedCustomer.includes(normalizedEntry);
   });
 };
