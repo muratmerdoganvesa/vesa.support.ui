@@ -1,4 +1,5 @@
 import type { ApproveItemsDto } from "api/generated";
+import manDayCustomers from "../../../manDayCustomers.json";
 
 export type ApprovalProcessKind =
   | "effort"
@@ -136,6 +137,27 @@ export const getWaitingDaysToneClass = (days: number | null): string => {
   if (days >= 7) return "bg-rose-50 text-rose-700 ring-rose-200";
   if (days >= 3) return "bg-amber-50 text-amber-700 ring-amber-200";
   return "bg-slate-100 text-slate-600 ring-slate-200";
+};
+
+export const isCustomerManDayEnabled = (
+  customerRefName?: string | null,
+  allowedCustomers: readonly string[] = manDayCustomers.customers
+): boolean => {
+  const normalizedCustomer = (customerRefName ?? "").trim().toLocaleLowerCase("tr-TR");
+  if (!normalizedCustomer) return false;
+  return allowedCustomers.some((entry) => {
+    const normalizedEntry = entry.trim().toLocaleLowerCase("tr-TR");
+    return normalizedEntry.length > 0 && normalizedCustomer.includes(normalizedEntry);
+  });
+};
+
+export const isManDayEnabledForApproval = (
+  row: ApproveItemsDto,
+  allowedCustomers: readonly string[] = manDayCustomers.customers
+): boolean => {
+  const meta = resolveApprovalMeta(row);
+  if (!meta.config.supportsManDay) return false;
+  return isCustomerManDayEnabled(row.customerRefName, allowedCustomers);
 };
 
 export const resolveApprovalMeta = (
