@@ -132,6 +132,8 @@ describe("approvalTypes", () => {
     expect(isCustomerManDayEnabled("OYAK")).toBe(true);
     expect(isCustomerManDayEnabled("FLO Mağazacılık")).toBe(true);
     expect(isCustomerManDayEnabled("Norm AZ Yazılım")).toBe(true);
+    expect(isCustomerManDayEnabled("NormAZ")).toBe(true);
+    expect(isCustomerManDayEnabled("Norm-AZ A.Ş.")).toBe(true);
     expect(isCustomerManDayEnabled("Sanmar Tekstil")).toBe(true);
     expect(isCustomerManDayEnabled("Vesa Danışmanlık")).toBe(false);
     expect(isCustomerManDayEnabled("")).toBe(false);
