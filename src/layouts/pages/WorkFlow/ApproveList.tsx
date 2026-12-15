@@ -64,6 +64,7 @@ import ApprovalDecisionDialog, {
 import {
   APPROVAL_TYPE_CONFIGS,
   getWaitingDaysToneClass,
+  isManDayEnabledForApproval,
   resolveApprovalMeta,
   type ApprovalProcessKind,
 } from "./approvalTypes";
@@ -553,7 +554,7 @@ const ApproveList = () => {
       note,
     };
 
-    if (action === "approve" && meta.config.supportsManDay) {
+    if (action === "approve" && isManDayEnabledForApproval(row)) {
       const resolved = parsePositiveManDay(manDayValue);
       if (resolved == null) {
         throw new Error("Geçerli bir adam/gün giriniz. 0 ile onay yapılamaz.");
@@ -571,7 +572,6 @@ const ApproveList = () => {
     row: ApproveItemsDto,
     action: "approve" | "reject"
   ) => {
-    const meta = resolveApprovalMeta(row);
     setDecisionMode(action);
     setDecisionRows([row]);
     setDecisionNote("");
@@ -585,7 +585,7 @@ const ApproveList = () => {
     setIsManDayReadOnly(!canEdit);
 
     // Race önleme: dialog, en güncel adam/gün yüklendikten sonra açılır
-    if (action === "approve" && meta.config.supportsManDay) {
+    if (action === "approve" && isManDayEnabledForApproval(row)) {
       const headId = row.workFlowItem?.workflowHead?.id;
       if (headId) {
         dispatchBusy({ isBusy: true });
@@ -623,8 +623,7 @@ const ApproveList = () => {
 
     let manDayToSend = decisionManDay;
     if (isApprove && decisionRows.length === 1) {
-      const meta = resolveApprovalMeta(decisionRows[0]);
-      if (meta.config.supportsManDay) {
+      if (isManDayEnabledForApproval(decisionRows[0])) {
         const resolved = resolveManDayForSubmit();
         if (resolved == null) {
           dispatchAlert({

@@ -27,6 +27,7 @@ import { cn } from "lib/utils";
 import {
   APPROVAL_TYPE_CONFIGS,
   getWaitingDaysToneClass,
+  isManDayEnabledForApproval,
   resolveApprovalMeta,
   type ApprovalProcessKind,
 } from "./approvalTypes";
@@ -83,7 +84,7 @@ const ApprovalDecisionDialog = ({
   const hasEffortInBulk = isBulk && (typeCounts.effort ?? 0) > 0;
 
   const showManDayField =
-    !isBulk && isApprove && Boolean(singleMeta?.config.supportsManDay);
+    !isBulk && isApprove && Boolean(singleRow && isManDayEnabledForApproval(singleRow));
 
   const head = singleRow?.workFlowItem?.workflowHead ?? singleRow?.workFlowHead;
   const uniqNumber = head?.uniqNumber ?? singleRow?.uniqNumber;
