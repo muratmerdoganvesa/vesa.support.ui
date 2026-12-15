@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { ApproveItemsDto } from "api/generated";
 import {
   getWaitingDays,
+  isCustomerManDayEnabled,
   isEffortApprovalWorkFlow,
+  isManDayEnabledForApproval,
   resolveApprovalMeta,
   stripUidFromWorkFlowInfo,
 } from "./approvalTypes";
@@ -123,5 +125,66 @@ describe("approvalTypes", () => {
   it("returns null for invalid waiting day dates", () => {
     expect(getWaitingDays("not-a-date")).toBeNull();
     expect(getWaitingDays(null)).toBeNull();
+  });
+
+  it("enables ManDay only for configured customers on ticket/MSP approvals", () => {
+    expect(isCustomerManDayEnabled("Oyak Çimento")).toBe(true);
+    expect(isCustomerManDayEnabled("OYAK")).toBe(true);
+    expect(isCustomerManDayEnabled("FLO Mağazacılık")).toBe(true);
+    expect(isCustomerManDayEnabled("Vesa Danışmanlık")).toBe(false);
+    expect(isCustomerManDayEnabled("")).toBe(false);
+    expect(isCustomerManDayEnabled(null)).toBe(false);
+
+    const oyakTicket: ApproveItemsDto = {
+      id: "10",
+      ticketNumber: 8003,
+      customerRefName: "Oyak Çimento",
+    };
+    const floRequesterTicket: ApproveItemsDto = {
+      id: "13",
+      ticketNumber: 8006,
+      customerRefName: "Vesa Danışmanlık",
+      workFlowItem: {
+        workflowHead: {
+          createUser: "destek@flo.com.tr",
+        },
+      },
+    };
+    const oyakRequesterTicket: ApproveItemsDto = {
+      id: "14",
+      ticketNumber: 8007,
+      customerRefName: "Vesa Danışmanlık",
+      workFlowHead: {
+        createUser: "pelin.batuk@oyakcimento.com",
+      },
+    };
+    const otherTicket: ApproveItemsDto = {
+      id: "11",
+      ticketNumber: 8004,
+      customerRefName: "Vesa Danışmanlık",
+      workFlowItem: {
+        workflowHead: {
+          createUser: "sude.akkaya@vesacons.com",
+        },
+      },
+    };
+    const oyakEffort: ApproveItemsDto = {
+      id: "12",
+      ticketNumber: 8005,
+      customerRefName: "Oyak Çimento",
+      workFlowItem: {
+        workflowHead: {
+          workflowName: "Efor Onayı",
+          workFlowInfo: "Efor Onayı: #8005",
+        },
+      },
+    };
+
+    expect(isManDayEnabledForApproval(oyakTicket)).toBe(true);
+    expect(isManDayEnabledForApproval(floRequesterTicket)).toBe(true);
+    expect(isManDayEnabledForApproval(oyakRequesterTicket)).toBe(true);
+    expect(isManDayEnabledForApproval(otherTicket)).toBe(false);
+    expect(isManDayEnabledForApproval(oyakEffort)).toBe(false);
+    expect(isManDayEnabledForApproval(otherTicket, ["vesa"])).toBe(true);
   });
 });
