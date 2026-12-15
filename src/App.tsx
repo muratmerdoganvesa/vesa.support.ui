@@ -326,7 +326,7 @@ export default function App() {
             <Route path="/crmModul/detail/:id" element={<CrmModulDetailPage />} />
             <Route path="/formlist/:formId" element={<FormList />} />
             <Route path="/effortMailDecision" element={<EffortMailDecisionPage />} />
-           
+            
           {/* Private Routes */}
            <Route element={<PrivateRoute />}>  
             {getRoutes(routes)} {/* Tüm özel rotaları ekler */}
@@ -360,9 +360,7 @@ export default function App() {
             <Route path="/position" element={<PositionPage />} />
             <Route path="/position/detail" element={<PositionDetailPage />} />
             <Route path="/position/detail/:id" element={<PositionDetailPage />} />
-            <Route path="/myUserProjects" element={<MyUserProjects />} />
-            <Route path="/roProjectKanbanStatistic" element={<TicketProjectStatistics />} />
-            <Route path="/roProjectmanagementChart" element={<ProjectChart />} />
+           
             <Route path="/projectsKanbanStatistics" element={<TicketProjectStatistics />} />
             <Route path="/myProjectsKanbanStatistics" element={<TicketProjectStatistics />} />
             
@@ -412,7 +410,7 @@ export default function App() {
             <Route path="/service-evaluation-survey" element={<ServiceEvaluationSurvey />} />
             <Route path="/chat-home" element={<ChatHome />} />
         
-            
+            <Route path="/myUserProjects" element={<MyUserProjects />} />
             <Route path="/myUserProjects/chart" element={<ProjectChart />} />
 
           </Route> 

@@ -1,4 +1,4 @@
-/** `/projectsKanbanStatistics` ve `/roProjectKanbanStatistic` sayfalarından gizlenen müşteri. */
+/** Yalnızca `/projectsKanbanStatistics` sayfasından gizlenen müşteri. */
 export const HIDDEN_KANBAN_STATISTICS_COMPANY_ID =
   "2e5c2ba5-3eb8-414d-8bc7-08dd44716854";
 
