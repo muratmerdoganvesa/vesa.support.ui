@@ -139,6 +139,13 @@ export const getWaitingDaysToneClass = (days: number | null): string => {
   return "bg-slate-100 text-slate-600 ring-slate-200";
 };
 
+const extractRequesterCompanyText = (createUser?: string | null): string => {
+  const normalized = (createUser ?? "").trim().toLocaleLowerCase("tr-TR");
+  if (!normalized) return "";
+  const atIndex = normalized.indexOf("@");
+  return atIndex >= 0 ? normalized.slice(atIndex + 1) : normalized;
+};
+
 export const isCustomerManDayEnabled = (
   customerRefName?: string | null,
   allowedCustomers: readonly string[] = manDayCustomers.customers
@@ -157,7 +164,11 @@ export const isManDayEnabledForApproval = (
 ): boolean => {
   const meta = resolveApprovalMeta(row);
   if (!meta.config.supportsManDay) return false;
-  return isCustomerManDayEnabled(row.customerRefName, allowedCustomers);
+  if (isCustomerManDayEnabled(row.customerRefName, allowedCustomers)) return true;
+
+  const head = row.workFlowItem?.workflowHead ?? row.workFlowHead;
+  const requesterCompany = extractRequesterCompanyText(head?.createUser);
+  return isCustomerManDayEnabled(requesterCompany, allowedCustomers);
 };
 
 export const resolveApprovalMeta = (
