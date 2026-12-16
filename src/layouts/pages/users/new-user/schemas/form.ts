@@ -280,6 +280,12 @@ let form = {
       type: "checkbox",
       errorMsg: "isEffortEnter",
     },
+    isManDayEnter: {
+      name: "isManDayEnter",
+      label: "Onay sürecinde adam/gün değeri girebilir",
+      type: "checkbox",
+      errorMsg: "isManDayEnter",
+    },
   },
 };
 export default form;

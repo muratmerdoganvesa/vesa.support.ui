@@ -42,6 +42,7 @@ function Settings(): JSX.Element {
       if (update.isSystemAdmin == null) update.isSystemAdmin = false;
       if (update.isKanbanAdmin == null) update.isKanbanAdmin = false;
       if (update.isEffortEnter == null) update.isEffortEnter = false;
+      if (update.isManDayEnter == null) update.isManDayEnter = false;
       if (update.vacationMode == null) update.vacationMode = false;
       if (update.workCompanyId == null) {
         dispatchAlert({ message: "Şirket Alanı Boş Bırakılamaz", type: "Error" });
@@ -143,6 +144,7 @@ function Settings(): JSX.Element {
       isTeamLeader: data.data.isTeamLeader || false,
       isKanbanAdmin: data.data.isKanbanAdmin || false,
       isEffortEnter: data.data.isEffortEnter || false,
+      isManDayEnter: data.data.isManDayEnter || false,
     }));
     dispatchBusy({ isBusy: false });
   };
