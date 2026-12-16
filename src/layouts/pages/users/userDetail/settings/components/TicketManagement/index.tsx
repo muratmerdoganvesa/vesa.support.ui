@@ -152,6 +152,7 @@ function TicketManagement({ formData }: any): JSX.Element {
     isTeamLeader: isTeamLeaderV,
     isKanbanAdmin: isKanbanAdminV,
     isEffortEnter: isEffortEnterV,
+    isManDayEnter: isManDayEnterV,
   } = values;
 
   const [departmentData, setDepartmentData] = useState<TicketDepartmensListDto[]>([]);
@@ -241,6 +242,7 @@ function TicketManagement({ formData }: any): JSX.Element {
     { id: "perm-leader",   label: "Takım Lideri mi?",                                               field: "isTeamLeader",              value: isTeamLeaderV },
     { id: "perm-kanban-admin", label: "Kanbanda Admin Yetkisi",                                     field: "isKanbanAdmin",            value: isKanbanAdminV },
     { id: "perm-effort-enter", label: "Efor İsteyebilir",                                           field: "isEffortEnter",            value: isEffortEnterV },
+    { id: "perm-man-day-enter", label: "Onay sürecinde adam/gün değeri girebilir",                  field: "isManDayEnter",            value: isManDayEnterV },
     { id: "perm-own-company", label: "Şirketimdeki talepleri görebilme yetkisi",                    field: "hasCompanyPermission",      value: hasCompanyPermissionV },
   ];
 

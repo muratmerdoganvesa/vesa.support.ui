@@ -1178,6 +1178,12 @@ export interface ApproveItemsDto {
      * @memberof ApproveItemsDto
      */
     'customerRefName'?: string | null;
+    /**
+     * Talebin CustomerRef (müşteri) WorkCompany.IsManDayView değeri.
+     * @type {boolean}
+     * @memberof ApproveItemsDto
+     */
+    'isManDayView'?: boolean | null;
 }
 
 
@@ -5264,6 +5270,12 @@ export interface CreateUserDto {
      * @memberof CreateUserDto
      */
     'isEffortEnter'?: boolean;
+    /**
+     * 
+     * @type {boolean}
+     * @memberof CreateUserDto
+     */
+    'isManDayEnter'?: boolean;
 }
 
 
@@ -20452,6 +20464,12 @@ export interface UpdateUserDto {
      * @memberof UpdateUserDto
      */
     'isEffortEnter'?: boolean;
+    /**
+     * 
+     * @type {boolean}
+     * @memberof UpdateUserDto
+     */
+    'isManDayEnter'?: boolean;
 }
 
 
@@ -20823,6 +20841,12 @@ export interface UserApp {
     'isEffortEnter'?: boolean;
     /**
      * 
+     * @type {boolean}
+     * @memberof UserApp
+     */
+    'isManDayEnter'?: boolean;
+    /**
+     * 
      * @type {Array<PerformanceForm>}
      * @memberof UserApp
      */
@@ -21142,6 +21166,12 @@ export interface UserAppDto {
      * @memberof UserAppDto
      */
     'isEffortEnter'?: boolean;
+    /**
+     * 
+     * @type {boolean}
+     * @memberof UserAppDto
+     */
+    'isManDayEnter'?: boolean;
 }
 
 
@@ -22659,6 +22689,12 @@ export interface WorkCompanyDto {
      * @memberof WorkCompanyDto
      */
     'mspClientId'?: string | null;
+    /**
+     * 
+     * @type {boolean}
+     * @memberof WorkCompanyDto
+     */
+    'isManDayView'?: boolean;
 }
 
 
@@ -22710,6 +22746,12 @@ export interface WorkCompanyInsertDto {
      * @memberof WorkCompanyInsertDto
      */
     'mspClientId'?: string | null;
+    /**
+     * 
+     * @type {boolean}
+     * @memberof WorkCompanyInsertDto
+     */
+    'isManDayView'?: boolean;
 }
 
 
@@ -23020,6 +23062,12 @@ export interface WorkCompanyUpdateDto {
      * @memberof WorkCompanyUpdateDto
      */
     'mspClientId'?: string | null;
+    /**
+     * 
+     * @type {boolean}
+     * @memberof WorkCompanyUpdateDto
+     */
+    'isManDayView'?: boolean;
 }
 
 
