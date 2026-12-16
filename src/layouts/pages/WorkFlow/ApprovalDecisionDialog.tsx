@@ -327,7 +327,9 @@ const ApprovalDecisionDialog = ({
                 placeholder="Adam/Gün giriniz"
                 aria-label="Adam/Gün"
                 onKeyDown={(e) => {
-                  if (e.key === "e" || e.key === "E") e.preventDefault();
+                  if (e.key === "e" || e.key === "E" || e.key === "-" || e.key === "+") {
+                    e.preventDefault();
+                  }
                 }}
                 className="h-9 bg-white border-slate-200"
               />

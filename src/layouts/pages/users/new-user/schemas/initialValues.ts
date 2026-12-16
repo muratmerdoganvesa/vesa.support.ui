@@ -59,6 +59,7 @@ let {
     isTeamLeader,
     isKanbanAdmin,
     isEffortEnter,
+    isManDayEnter,
   },
 } = checkout;
 
@@ -111,6 +112,7 @@ let initialValues: InitialValuesType = {
   [isTeamLeader.name]:false,
   [isKanbanAdmin.name]: false,
   [isEffortEnter.name]: false,
+  [isManDayEnter.name]: false,
 };
 
 

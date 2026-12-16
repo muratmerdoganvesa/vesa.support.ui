@@ -1,5 +1,4 @@
 import type { ApproveItemsDto } from "api/generated";
-import manDayCustomers from "../../../manDayCustomers.json";
 
 export type ApprovalProcessKind =
   | "effort"
@@ -139,39 +138,11 @@ export const getWaitingDaysToneClass = (days: number | null): string => {
   return "bg-slate-100 text-slate-600 ring-slate-200";
 };
 
-const normalizeForCustomerMatch = (value?: string | null): string =>
-  (value ?? "").toLocaleLowerCase("tr-TR").replace(/[^\p{L}\p{N}]/gu, "");
-
-const extractRequesterCompanyText = (createUser?: string | null): string => {
-  const normalized = (createUser ?? "").trim().toLocaleLowerCase("tr-TR");
-  if (!normalized) return "";
-  const atIndex = normalized.indexOf("@");
-  return atIndex >= 0 ? normalized.slice(atIndex + 1) : normalized;
-};
-
-export const isCustomerManDayEnabled = (
-  customerRefName?: string | null,
-  allowedCustomers: readonly string[] = manDayCustomers.customers
-): boolean => {
-  const normalizedCustomer = normalizeForCustomerMatch(customerRefName);
-  if (!normalizedCustomer) return false;
-  return allowedCustomers.some((entry) => {
-    const normalizedEntry = normalizeForCustomerMatch(entry);
-    return normalizedEntry.length > 0 && normalizedCustomer.includes(normalizedEntry);
-  });
-};
-
-export const isManDayEnabledForApproval = (
-  row: ApproveItemsDto,
-  allowedCustomers: readonly string[] = manDayCustomers.customers
-): boolean => {
+/** Talebin CustomerRef WorkCompany.IsManDayView değeri true ise adam gün alanı gösterilir. */
+export const isManDayEnabledForApproval = (row: ApproveItemsDto): boolean => {
   const meta = resolveApprovalMeta(row);
   if (!meta.config.supportsManDay) return false;
-  if (isCustomerManDayEnabled(row.customerRefName, allowedCustomers)) return true;
-
-  const head = row.workFlowItem?.workflowHead ?? row.workFlowHead;
-  const requesterCompany = extractRequesterCompanyText(head?.createUser);
-  return isCustomerManDayEnabled(requesterCompany, allowedCustomers);
+  return row.isManDayView === true;
 };
 
 export const resolveApprovalMeta = (

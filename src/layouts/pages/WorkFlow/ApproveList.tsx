@@ -53,7 +53,6 @@ import {
   approveEffortAsManager,
   readEffortApiError,
 } from "layouts/pages/talepYonetimi/createTicket/api/ticketEffortApi";
-import emails from "../../../approvers.json";
 import { useAlert } from "../hooks/useAlert";
 import { useBusy } from "../hooks/useBusy";
 import { useUser } from "../hooks/userName";
@@ -179,7 +178,7 @@ const ApproveList = () => {
   const [isManDayReadOnly, setIsManDayReadOnly] = useState(true);
   const [decisionSubmitting, setDecisionSubmitting] = useState(false);
 
-  const [loginUserEmail, setLoginUserEmail] = useState("");
+  const [canEnterManDay, setCanEnterManDay] = useState(false);
 
   const customerFilterRef = useRef("");
   const ticketNumberFilterRef = useRef("");
@@ -190,24 +189,25 @@ const ApproveList = () => {
   // Submit sırasında stale/default 0 gitmesin diye güncel adam/gün ref'te tutulur
   const decisionManDayRef = useRef<number | null>(null);
 
-  const parsePositiveManDay = (raw: unknown): number | null => {
+  /** Boş/geçersiz/negatif → null; 0 ve üzeri geçerli. */
+  const parseNonNegativeManDay = (raw: unknown): number | null => {
     if (raw == null || String(raw).trim() === "") return null;
     const parsed = Number(raw);
-    if (!Number.isFinite(parsed) || parsed === 0) return null;
+    if (!Number.isFinite(parsed) || parsed < 0) return null;
     return parsed;
   };
 
   const handleDecisionManDayChange = (value: string) => {
     setDecisionManDay(value);
-    decisionManDayRef.current = parsePositiveManDay(value);
+    decisionManDayRef.current = parseNonNegativeManDay(value);
   };
 
   const resolveManDayForSubmit = (): string | null => {
-    const fromDecision = parsePositiveManDay(decisionManDay);
+    const fromDecision = parseNonNegativeManDay(decisionManDay);
     if (fromDecision != null) return String(fromDecision);
-    const fromRef = parsePositiveManDay(decisionManDayRef.current);
+    const fromRef = parseNonNegativeManDay(decisionManDayRef.current);
     if (fromRef != null) return String(fromRef);
-    const fromLast = parsePositiveManDay(lastManDay);
+    const fromLast = parseNonNegativeManDay(lastManDay);
     if (fromLast != null) return String(fromLast);
     return null;
   };
@@ -260,9 +260,9 @@ const ApproveList = () => {
     try {
       const api = new UserApi(configuration);
       const response = await api.apiUserGetLoginUserDetailGet();
-      setLoginUserEmail((response.data?.email ?? "").trim().toLowerCase());
+      setCanEnterManDay(Boolean(response.data?.isManDayEnter));
     } catch {
-      setLoginUserEmail("");
+      setCanEnterManDay(false);
     }
   };
 
@@ -318,10 +318,10 @@ const ApproveList = () => {
       );
       const withManDay: { item: ApproveItemsDto; value: number }[] = [];
 
-      // Tüm adımlardaki geçerli (>0) adam/gün kayıtlarını topla; hatalı "0" kayıtlarını yok say
+      // Tüm adımlardaki geçerli (>=0) adam/gün kayıtlarını topla; negatifleri yok say
       (response.data ?? []).forEach((item) => {
         (item.approveItems ?? []).forEach((temp) => {
-          const value = parsePositiveManDay(temp?.approvedUser_RuntimeNumberManDay);
+          const value = parseNonNegativeManDay(temp?.approvedUser_RuntimeNumberManDay);
           if (value != null) {
             withManDay.push({ item: temp, value });
           }
@@ -555,9 +555,9 @@ const ApproveList = () => {
     };
 
     if (action === "approve" && isManDayEnabledForApproval(row)) {
-      const resolved = parsePositiveManDay(manDayValue);
+      const resolved = parseNonNegativeManDay(manDayValue);
       if (resolved == null) {
-        throw new Error("Geçerli bir adam/gün giriniz. 0 ile onay yapılamaz.");
+        throw new Error("Geçerli bir adam/gün giriniz. Negatif değer kabul edilmez.");
       }
       continueDto.numberManDay = String(resolved);
     }
@@ -579,10 +579,7 @@ const ApproveList = () => {
     setLastManDay(null);
     decisionManDayRef.current = null;
 
-    const canEdit = emails.emails.some(
-      (email) => email.trim().toLowerCase() === loginUserEmail
-    );
-    setIsManDayReadOnly(!canEdit);
+    setIsManDayReadOnly(!canEnterManDay);
 
     // Race önleme: dialog, en güncel adam/gün yüklendikten sonra açılır
     if (action === "approve" && isManDayEnabledForApproval(row)) {
@@ -627,7 +624,7 @@ const ApproveList = () => {
         const resolved = resolveManDayForSubmit();
         if (resolved == null) {
           dispatchAlert({
-            message: "Geçerli bir adam/gün giriniz. 0 ile onay yapılamaz.",
+            message: "Geçerli bir adam/gün giriniz. Negatif değer kabul edilmez.",
             type: "Warning",
           });
           return;

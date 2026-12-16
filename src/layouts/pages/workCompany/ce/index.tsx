@@ -52,9 +52,11 @@ function WorkCompanyCE() {
     isActive: null,
     isMsp: null,
     mspClientId: "",
+    isManDayView: false,
   });
   const [status, setStatus] = useState(null);
   const [mspStatus, setMspStatus] = useState(null);
+  const [manDayViewStatus, setManDayViewStatus] = useState(null);
   const { id } = useParams();
 
   const [searchByName, setSearchByName] = useState<UserAppDto[]>([]);
@@ -73,6 +75,11 @@ function WorkCompanyCE() {
   ];
 
   const mspOptions = [
+    { label: "Evet", value: true },
+    { label: "Hayır", value: false },
+  ];
+
+  const manDayViewOptions = [
     { label: "Evet", value: true },
     { label: "Hayır", value: false },
   ];
@@ -111,6 +118,11 @@ function WorkCompanyCE() {
       } else {
         setMspStatus(null);
       }
+
+      const matchedManDayView = manDayViewOptions.find(
+        (opt) => opt.value === Boolean(response.data.isManDayView)
+      );
+      setManDayViewStatus(matchedManDayView ?? manDayViewOptions.find((opt) => opt.value === false));
     };
 
     if (id) {
@@ -181,6 +193,7 @@ function WorkCompanyCE() {
           ...companyData,
           workFlowDefinationId: sanitizedWorkFlowId,
           mspClientId: sanitizedMspClientId,
+          isManDayView: Boolean(companyData.isManDayView),
         });
       } else {
         await api.apiWorkCompanyPost({
@@ -191,6 +204,7 @@ function WorkCompanyCE() {
           isActive: companyData.isActive,
           isMsp: companyData.isMsp,
           mspClientId: sanitizedMspClientId,
+          isManDayView: Boolean(companyData.isManDayView),
         });
       }
 
@@ -321,6 +335,18 @@ function WorkCompanyCE() {
     });
   };
 
+  const handleManDayViewChange = (value: string) => {
+    const opt = manDayViewOptions.find((o) => String(o.value) === value);
+    if (!opt) {
+      return;
+    }
+    setManDayViewStatus(opt);
+    setCompanyData({
+      ...companyData,
+      isManDayView: opt.value,
+    });
+  };
+
   const approveSelectValue =
     selectedAprDesign != null && selectedAprDesign.id != null && String(selectedAprDesign.id) !== ""
       ? String(selectedAprDesign.id)
@@ -336,6 +362,11 @@ function WorkCompanyCE() {
 
   const mspSelectValue =
     mspStatus != null ? String(mspStatus.value) : NONE_VALUE;
+
+  const manDayViewSelectValue =
+    manDayViewStatus != null
+      ? String(manDayViewStatus.value)
+      : String(Boolean(companyData.isManDayView));
 
   const fieldShell = "space-y-2";
 
@@ -477,6 +508,27 @@ function WorkCompanyCE() {
                   autoComplete="off"
                   aria-label="MSP Client ID"
                 />
+              </div>
+
+              <div className={fieldShell}>
+                <Label htmlFor="work-company-man-day-view">Adam Gün Görünümü</Label>
+                <Select value={manDayViewSelectValue} onValueChange={handleManDayViewChange}>
+                  <SelectTrigger
+                    id="work-company-man-day-view"
+                    className="h-9 w-full min-w-0"
+                    size="default"
+                    aria-label="Adam gün görünümü seçimi"
+                  >
+                    <SelectValue placeholder="Adam Gün Görünümü" />
+                  </SelectTrigger>
+                  <SelectContent position="popper" className="w-(--radix-select-trigger-width)">
+                    {manDayViewOptions.map((opt) => (
+                      <SelectItem key={String(opt.value)} value={String(opt.value)}>
+                        {opt.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
             </div>
             {/* Onaycı (kullanıcı arama) alanı önceki sürümde yorum satırındaydı; iş mantığı state/handler dosyada duruyor. */}

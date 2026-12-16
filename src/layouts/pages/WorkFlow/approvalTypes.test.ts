@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import type { ApproveItemsDto } from "api/generated";
 import {
   getWaitingDays,
-  isCustomerManDayEnabled,
   isEffortApprovalWorkFlow,
   isManDayEnabledForApproval,
   resolveApprovalMeta,
@@ -127,55 +126,29 @@ describe("approvalTypes", () => {
     expect(getWaitingDays(null)).toBeNull();
   });
 
-  it("enables ManDay only for configured customers on ticket/MSP approvals", () => {
-    expect(isCustomerManDayEnabled("Oyak Çimento")).toBe(true);
-    expect(isCustomerManDayEnabled("OYAK")).toBe(true);
-    expect(isCustomerManDayEnabled("FLO Mağazacılık")).toBe(true);
-    expect(isCustomerManDayEnabled("Norm AZ Yazılım")).toBe(true);
-    expect(isCustomerManDayEnabled("NormAZ")).toBe(true);
-    expect(isCustomerManDayEnabled("Norm-AZ A.Ş.")).toBe(true);
-    expect(isCustomerManDayEnabled("Sanmar Tekstil")).toBe(true);
-    expect(isCustomerManDayEnabled("Vesa Danışmanlık")).toBe(false);
-    expect(isCustomerManDayEnabled("")).toBe(false);
-    expect(isCustomerManDayEnabled(null)).toBe(false);
-
-    const oyakTicket: ApproveItemsDto = {
+  it("enables ManDay only when WorkCompany.IsManDayView is true on ticket/MSP approvals", () => {
+    const enabledTicket: ApproveItemsDto = {
       id: "10",
       ticketNumber: 8003,
       customerRefName: "Oyak Çimento",
+      isManDayView: true,
     };
-    const floRequesterTicket: ApproveItemsDto = {
-      id: "13",
-      ticketNumber: 8006,
-      customerRefName: "Vesa Danışmanlık",
-      workFlowItem: {
-        workflowHead: {
-          createUser: "destek@flo.com.tr",
-        },
-      },
-    };
-    const oyakRequesterTicket: ApproveItemsDto = {
-      id: "14",
-      ticketNumber: 8007,
-      customerRefName: "Vesa Danışmanlık",
-      workFlowHead: {
-        createUser: "pelin.batuk@oyakcimento.com",
-      },
-    };
-    const otherTicket: ApproveItemsDto = {
+    const disabledTicket: ApproveItemsDto = {
       id: "11",
       ticketNumber: 8004,
       customerRefName: "Vesa Danışmanlık",
-      workFlowItem: {
-        workflowHead: {
-          createUser: "sude.akkaya@vesacons.com",
-        },
-      },
+      isManDayView: false,
     };
-    const oyakEffort: ApproveItemsDto = {
+    const missingFlagTicket: ApproveItemsDto = {
+      id: "13",
+      ticketNumber: 8006,
+      customerRefName: "FLO Mağazacılık",
+    };
+    const enabledEffort: ApproveItemsDto = {
       id: "12",
       ticketNumber: 8005,
       customerRefName: "Oyak Çimento",
+      isManDayView: true,
       workFlowItem: {
         workflowHead: {
           workflowName: "Efor Onayı",
@@ -184,11 +157,9 @@ describe("approvalTypes", () => {
       },
     };
 
-    expect(isManDayEnabledForApproval(oyakTicket)).toBe(true);
-    expect(isManDayEnabledForApproval(floRequesterTicket)).toBe(true);
-    expect(isManDayEnabledForApproval(oyakRequesterTicket)).toBe(true);
-    expect(isManDayEnabledForApproval(otherTicket)).toBe(false);
-    expect(isManDayEnabledForApproval(oyakEffort)).toBe(false);
-    expect(isManDayEnabledForApproval(otherTicket, ["vesa"])).toBe(true);
+    expect(isManDayEnabledForApproval(enabledTicket)).toBe(true);
+    expect(isManDayEnabledForApproval(disabledTicket)).toBe(false);
+    expect(isManDayEnabledForApproval(missingFlagTicket)).toBe(false);
+    expect(isManDayEnabledForApproval(enabledEffort)).toBe(false);
   });
 });
