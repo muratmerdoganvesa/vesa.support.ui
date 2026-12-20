@@ -732,7 +732,10 @@ function FilterTableMethod({
       dispatchBusy({ isBusy: true });
       const conf = getConfiguration();
       const api = new TicketProjectsApi(conf);
-      const data = await api.apiTicketProjectsGetActiveProjectsGet();
+      // ticketProjectData only feeds a dropdown (options=), so use the
+      // lightweight OnlyName variant. The full GetActiveProjects does an
+      // N+1 user lookup per project and measured ~2.6s on /solveAllTicket.
+      const data = await api.apiTicketProjectsGetActiveProjectsOnlyNameGet();
       setTicketProjectData(data.data as any);
       dispatchBusy({ isBusy: false });
     };
