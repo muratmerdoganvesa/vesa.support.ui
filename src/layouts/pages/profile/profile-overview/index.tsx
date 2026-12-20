@@ -11,6 +11,7 @@ import CardSettings from "./components/CardSettings";
 
 import getConfiguration from "confiuration";
 import { ProjectsApi, UserApi, UserAppDto } from "api/generated";
+import { useLoginUserDetail } from "hooks/useLoginUserDetail";
 import { useBusy } from "layouts/pages/hooks/useBusy";
 import { Button } from "components/ui/button";
 import { Category } from "../all-projects";
@@ -25,7 +26,7 @@ interface CategorySelected {
 }
 
 function Overview(): JSX.Element {
-  const [profileData, setProfileData] = useState<UserAppDto>({});
+  const { data: profileData = {} as UserAppDto } = useLoginUserDetail();
   const [resultData, setresultData] = useState<any>([]);
   const [selectedUser, setSelectedUser] = useState<UserAppDto>(null);
   const [data, setData] = useState<any>([]);
@@ -66,17 +67,8 @@ function Overview(): JSX.Element {
     dispatchBusy({ isBusy: false });
   };
 
-  const fetchDetail = async () => {
-    dispatchBusy({ isBusy: true });
-    const api = new UserApi(getConfiguration());
-    const res = await api.apiUserGetLoginUserDetailGet();
-    setProfileData(res.data);
-    dispatchBusy({ isBusy: false });
-  };
-
   useEffect(() => {
     GetUserProject();
-    fetchDetail();
   }, []);
 
   // ── Derived values ────────────────────────────────────────────────────────
