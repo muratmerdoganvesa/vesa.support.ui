@@ -669,7 +669,10 @@ function FilterTableMethod({
       setCompanyData(data2.data);
 
       const api3 = new TicketTeamApi(conf);
-      const data3 = await api3.apiTicketTeamWithoutTeamGet(false);
+      // Team list is only used as a dropdown here; manager photos are never
+      // rendered, so exclude them — the base64 payload was making this call
+      // the slowest request on the page (~4.6s).
+      const data3 = await api3.apiTicketTeamWithoutTeamGet(true);
       setTeamData(data3.data);
 
       const api4 = new TicketApi(conf);
