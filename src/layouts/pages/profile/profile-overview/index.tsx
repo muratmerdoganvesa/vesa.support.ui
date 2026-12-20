@@ -11,7 +11,7 @@ import CardSettings from "./components/CardSettings";
 
 import getConfiguration from "confiuration";
 import { ProjectsApi, UserApi, UserAppDto } from "api/generated";
-import { useLoginUserDetail } from "hooks/useLoginUserDetail";
+import { useLoginUserDetail } from "../../../../hooks/useLoginUserDetail";
 import { useBusy } from "layouts/pages/hooks/useBusy";
 import { Button } from "components/ui/button";
 import { Category } from "../all-projects";

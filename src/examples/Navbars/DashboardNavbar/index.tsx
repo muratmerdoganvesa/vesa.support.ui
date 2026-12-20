@@ -17,7 +17,7 @@ import {
 import getConfiguration, { getConfigurationAccessTokenLogin } from "confiuration";
 import { useBusy } from "layouts/pages/hooks/useBusy";
 import { useQuery } from "react-query";
-import { useLoginUserDetail } from "hooks/useLoginUserDetail";
+import { useLoginUserDetail } from "../../../hooks/useLoginUserDetail";
 import { menuAPIController } from "locales/controller";
 
 import { cn } from "lib/utils";
