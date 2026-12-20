@@ -1,6 +1,6 @@
 
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import profile from "../../../assets/images/profile-icon.png";
@@ -17,6 +17,7 @@ import {
 import getConfiguration, { getConfigurationAccessTokenLogin } from "confiuration";
 import { useBusy } from "layouts/pages/hooks/useBusy";
 import { useQuery } from "react-query";
+import { useLoginUserDetail } from "hooks/useLoginUserDetail";
 import { menuAPIController } from "locales/controller";
 
 import { cn } from "lib/utils";
@@ -179,27 +180,16 @@ const DashboardNavbar = ({
   const [navAlert, setNavAlert] = useState<NavAlertState>({ open: false });
   const { isModule: isPlatformModule } = usePlatform();
 
-  const { data: userDataQuery } = useQuery(
-    "dashboardUserData",
+  // userDetail is shared app-wide via useLoginUserDetail (single cached request).
+  // ticketPermission stays a navbar-local query; both feed the same userDataQuery
+  // shape the rest of this component already consumes.
+  const { data: loginUserDetail } = useLoginUserDetail();
+
+  const { data: ticketPermission } = useQuery(
+    "ticketPermission",
     async () => {
-      dispatchBusy({ isBusy: true });
-      try {
-        const conf = getConfiguration();
-        const ticketApi = new TicketApi(conf);
-        const userApi = new UserApi(conf);
-
-        const [ticketData, userDetail] = await Promise.all([
-          ticketApi.apiTicketCheckPermGet(),
-          userApi.apiUserGetLoginUserDetailGet(),
-        ]);
-
-        return {
-          ticketPermission: ticketData.data,
-          userDetail: userDetail.data,
-        };
-      } finally {
-        dispatchBusy({ isBusy: false });
-      }
+      const res = await new TicketApi(getConfiguration()).apiTicketCheckPermGet();
+      return res.data;
     },
     {
       staleTime: 1000 * 60 * 5,
@@ -208,6 +198,14 @@ const DashboardNavbar = ({
       refetchOnWindowFocus: false,
       enabled: !!localStorage.getItem("accessToken"),
     },
+  );
+
+  const userDataQuery = useMemo(
+    () =>
+      loginUserDetail && ticketPermission
+        ? { userDetail: loginUserDetail, ticketPermission }
+        : undefined,
+    [loginUserDetail, ticketPermission],
   );
 
   useQuery(
