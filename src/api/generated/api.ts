@@ -17568,6 +17568,18 @@ export interface TicketProjects {
      * @memberof TicketProjects
      */
     'isTest'?: boolean;
+    /**
+     * 
+     * @type {string}
+     * @memberof TicketProjects
+     */
+    'beginDate'?: string | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof TicketProjects
+     */
+    'endDate'?: string | null;
 }
 
 
@@ -17715,6 +17727,18 @@ export interface TicketProjectsInsertDto {
      * @memberof TicketProjectsInsertDto
      */
     'isTest'?: boolean | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof TicketProjectsInsertDto
+     */
+    'beginDate'?: string | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof TicketProjectsInsertDto
+     */
+    'endDate'?: string | null;
 }
 
 
@@ -17904,6 +17928,18 @@ export interface TicketProjectsListDto {
      * @memberof TicketProjectsListDto
      */
     'isTest'?: boolean;
+    /**
+     * 
+     * @type {string}
+     * @memberof TicketProjectsListDto
+     */
+    'beginDate'?: string | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof TicketProjectsListDto
+     */
+    'endDate'?: string | null;
 }
 
 
@@ -18039,6 +18075,18 @@ export interface TicketProjectsUpdateDto {
      * @memberof TicketProjectsUpdateDto
      */
     'isTest'?: boolean | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof TicketProjectsUpdateDto
+     */
+    'beginDate'?: string | null;
+    /**
+     * 
+     * @type {string}
+     * @memberof TicketProjectsUpdateDto
+     */
+    'endDate'?: string | null;
 }
 
 

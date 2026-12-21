@@ -1,4 +1,4 @@
-import { useRef, useEffect, useState, useMemo } from "react";
+import { useRef, useEffect, useState, useMemo, type ChangeEvent } from "react";
 import DashboardLayout from "examples/LayoutContainers/DashboardLayout";
 import DashboardNavbar from "examples/Navbars/DashboardNavbar";
 import { ensureSyncfusionLicense } from "utils/syncfusionInit";
@@ -107,6 +107,10 @@ import { useBusy } from "layouts/pages/hooks/useBusy";
 import { useAlert } from "layouts/pages/hooks/useAlert";
 import { font, photoBase64 } from "./font";
 import { ExcelExportProperties } from "@syncfusion/ej2-grids";
+import {
+  isExcelImportFileName,
+  parseProjectTaskNamesFromExcel,
+} from "./excelTaskImport";
 import "./styles.css";
 
 /** Syncfusion Gantt diyalog / buton metinleri (locale=en-US üzerine TR) */
@@ -156,6 +160,8 @@ const customStyles = `
  */
 const GANTT_ADD_MENU_LABEL = "Add\u200B";
 const GANTT_CHILD_POPUP_MENU_KEY = "ChildPopup";
+const GANTT_EXCEL_IMPORT_MENU_KEY = "ExcelImport";
+const GANTT_EXCEL_IMPORT_MENU_TEXT = "Excel Import";
 const GANTT_INSTANCE_ID = "projectGanttChart";
 
 /** Yeni görevlerde varsayılan başlangıç tarihi olarak bugünün tarihi (saat 00:00). */
@@ -220,6 +226,12 @@ function buildAddMenuWithChildPopup(ganttId: string) {
         text: "Milestone",
         id: `${ganttId}_contextMenu_Milestone`,
         target,
+      },
+      {
+        text: GANTT_EXCEL_IMPORT_MENU_TEXT,
+        id: `${ganttId}_contextMenu_${GANTT_EXCEL_IMPORT_MENU_KEY}`,
+        target,
+        iconCss: "e-icons e-export-excel",
       },
     ],
   };
@@ -2396,6 +2408,8 @@ function ProjectChart() {
   const [childBatchDialogOpen, setChildBatchDialogOpen] = useState(false);
   const [childBatchCount, setChildBatchCount] = useState(1);
   const [childBatchParentTaskData, setChildBatchParentTaskData] = useState<any>(null);
+  const excelImportInputRef = useRef<HTMLInputElement>(null);
+  const excelImportParentRef = useRef<any>(null);
   const resourceFields: ResourceFieldsModel = {
     id: "id",
     name: "fullName", //yaklasık line 226 da resourcesWithFullName oluşturuluyor. sonrasında buraya binding ediliyor
@@ -3275,6 +3289,152 @@ function ProjectChart() {
     }
   };
 
+  const openExcelImportPicker = (parentTd: any) => {
+    if (isMyUserProjectsView) return;
+    if (!projectId || parentTd?.TaskID == null) {
+      dispatchAlert({
+        message: "Üst görev veya proje bulunamadı.",
+        type: "error",
+      });
+      return;
+    }
+    excelImportParentRef.current = parentTd;
+    excelImportInputRef.current?.click();
+  };
+
+  /** Excel A2+ satırlarını seçilen görevin altına mevcut ProjectTasks API ile ekler (şema değişikliği yok). */
+  const importExcelTasksAsChildren = async (file: File, parentTd: any) => {
+    if (isMyUserProjectsView) return;
+    if (isProcessingTaskRef.current) {
+      dispatchAlert({
+        message: "Bir görev işlemi sürüyor. Lütfen bekleyin.",
+        type: "error",
+      });
+      return;
+    }
+    if (!projectId || parentTd?.TaskID == null) {
+      dispatchAlert({
+        message: "Üst görev veya proje bulunamadı.",
+        type: "error",
+      });
+      return;
+    }
+    if (!isExcelImportFileName(file.name)) {
+      dispatchAlert({
+        message: "Lütfen .xlsx, .xls veya .csv dosyası seçin.",
+        type: "error",
+      });
+      return;
+    }
+
+    const parentTid = Number(parentTd.TaskID);
+    const parentTask = projectDataRef.current.find(
+      (task: any) => Number(task.TaskID) === parentTid,
+    );
+    if (!parentTask) {
+      dispatchAlert({
+        message: "Üst görev bulunamadı. Görev oluşturulamadı.",
+        type: "error",
+      });
+      return;
+    }
+
+    let taskNames: string[] = [];
+    try {
+      const buffer = await file.arrayBuffer();
+      taskNames = parseProjectTaskNamesFromExcel(buffer);
+    } catch (error) {
+      console.error("Error reading excel import file:", error);
+      dispatchAlert({
+        message: "Excel dosyası okunamadı.",
+        type: "error",
+      });
+      return;
+    }
+
+    if (taskNames.length === 0) {
+      dispatchAlert({
+        message: "Excel dosyasında A2 ve sonrasında görev adı bulunamadı.",
+        type: "error",
+      });
+      return;
+    }
+
+    const start = getTodayForGantt();
+    const end = new Date(start);
+    end.setDate(end.getDate() + 1);
+
+    let maxId = projectDataRef.current.reduce(
+      (max: number, t: any) => Math.max(max, Number(t.TaskID) || 0),
+      0,
+    );
+    let createdCount = 0;
+
+    dispatch({ isBusy: true });
+    try {
+      for (const rawName of taskNames) {
+        maxId += 1;
+        const taskName = rawName.trim().length > 0 ? rawName.trim() : "New Task";
+        const taskData: any = {
+          TaskID: maxId,
+          TaskName: turkishToLatin(taskName),
+          StartDate: formatLocalDateForApi(start),
+          EndDate: formatLocalDateForApi(end),
+          ParentID: parentTid,
+          Progress: 0,
+          Predecessor: undefined,
+          Notes: "",
+          IsManual: parentTd.IsManual ?? false,
+          Milestone: false,
+          resources: undefined,
+          moduleIds: [],
+          modules: [],
+        };
+
+        const ok = await createTask({ taskData }, { silent: true, skipFetch: true });
+        if (!ok) {
+          if (createdCount > 0) {
+            await fetchProjectData({ clearModuleCache: false, showBusy: false });
+            dispatchAlert({
+              message: `${createdCount} görev içe aktarıldı, kalanlar oluşturulamadı.`,
+              type: "error",
+            });
+          }
+          return;
+        }
+        createdCount += 1;
+      }
+
+      const data = await fetchProjectData({ clearModuleCache: false, showBusy: false });
+      if (data) {
+        ganttAfterDataBoundRef.current = {
+          expandPathTaskIds: getAncestorTaskIdsToExpandForTask(parentTid, data),
+        };
+      }
+      dispatchAlert({
+        message:
+          createdCount === 1
+            ? "1 görev Excel'den içe aktarıldı."
+            : `${createdCount} görev Excel'den içe aktarıldı.`,
+        type: "success",
+      });
+    } finally {
+      dispatch({ isBusy: false });
+      requestAnimationFrame(() => {
+        tearDownSyncfusionBlockingUi(ganttRef.current);
+      });
+    }
+  };
+
+  const handleExcelImportFileChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    const parentTd = excelImportParentRef.current;
+    excelImportParentRef.current = null;
+    if (!file || !parentTd) return;
+    void importExcelTasksAsChildren(file, parentTd);
+  };
+
   /** Kopyalanan görev adı ağacını, Add > Child kurallarıyla seçilen görevin altına ekler. */
   const pasteCopiedTasksAsChildren = async (parentTd: any) => {
     if (isMyUserProjectsView) return;
@@ -3966,6 +4126,13 @@ function ProjectChart() {
       }
       return;
     }
+    if (gid && args.item?.id === `${gid}_contextMenu_${GANTT_EXCEL_IMPORT_MENU_KEY}`) {
+      const td = args.rowData?.taskData ?? args.rowData;
+      if (td?.TaskID != null) {
+        openExcelImportPicker(td);
+      }
+      return;
+    }
     if (args.item?.id === GANTT_COPY_MENU_ID) {
       handleCopyGanttTasks(args.rowData);
       return;
@@ -4057,6 +4224,15 @@ function ProjectChart() {
     <DashboardLayout>
       <DashboardNavbar />
       <style>{customStyles}</style>
+      <input
+        ref={excelImportInputRef}
+        type="file"
+        accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv"
+        className="hidden"
+        aria-hidden="true"
+        tabIndex={-1}
+        onChange={handleExcelImportFileChange}
+      />
       <ShadcnCard className="mb-2 overflow-hidden border-0 shadow-sm ring-1 ring-foreground/8">
         <div className="relative flex items-center gap-0">
           {/* Sol aksan çizgisi */}

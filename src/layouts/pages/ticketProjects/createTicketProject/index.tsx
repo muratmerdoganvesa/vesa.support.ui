@@ -10,8 +10,6 @@ import {
   WorkCompanyDto,
   TicketProjectsApi,
   TicketProjectsListDto,
-  ProjectCategoriesListDto,
-  ProjectCategoriesApi,
   ListModuleDto,
   ModuleApi,
   ProjectTypes,
@@ -107,12 +105,28 @@ const matchesUserSearch = (user: UserAppDto, query: string) => {
   return getUserSearchText(user).includes(normalizedQuery);
 };
 
+const toDateInputValue = (value?: string | null): string => {
+  if (!value) return "";
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) {
+    return value.length >= 10 ? value.slice(0, 10) : "";
+  }
+  const year = parsed.getFullYear();
+  const month = String(parsed.getMonth() + 1).padStart(2, "0");
+  const day = String(parsed.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+};
+
+const toNullableDatePayload = (value?: string | null): string | null => {
+  const trimmed = (value ?? "").trim();
+  return trimmed.length > 0 ? trimmed : null;
+};
+
 // ─── Component ────────────────────────────────────────────────────────────────
 
 function CreateTicketProject() {
   const [companies, setCompanies] = useState<WorkCompanyDto[]>([]);
   const [projects, setProjects] = useState<TicketProjectsListDto[]>([]);
-  const [categories, setCategories] = useState<ProjectCategoriesListDto[]>([]);
   const [modules, setModules] = useState<ListModuleDto[]>([]);
   const [selectedUsers, setSelectedUsers] = useState<UserAppDto[]>([]);
   const [selectionUserIds, setSelectionUserIds] = useState<string[]>([]);
@@ -160,6 +174,8 @@ function CreateTicketProject() {
     projectBillingTime: null,
     projectSupportType: ProjectSupportType.Project,
     isTest: false,
+    beginDate: null,
+    endDate: null,
   });
 
   const dispatchBusy = useBusy();
@@ -245,6 +261,8 @@ function CreateTicketProject() {
           ? effortSummary.totalDays
           : loaded.projectBillingTime,
         isTest: loaded.isTest ?? false,
+        beginDate: toDateInputValue(loaded.beginDate) || null,
+        endDate: toDateInputValue(loaded.endDate) || null,
       });
       setSelectedKullanici(data.data.manager);
       setSelectionKullaniciId(data.data.managerId);
@@ -266,20 +284,6 @@ function CreateTicketProject() {
       setCompanies(data.data as any);
     } catch {
       dispatchAlert({ message: "Veriler getirilirken hata oluştu.", type: "Error" });
-    } finally {
-      dispatchBusy({ isBusy: false });
-    }
-  };
-
-  const fetchCategoryData = async () => {
-    try {
-      dispatchBusy({ isBusy: true });
-      const conf = getConfiguration();
-      const api = new ProjectCategoriesApi(conf);
-      const data = await api.apiProjectCategoriesGet();
-      setCategories(data.data as any);
-    } catch {
-      dispatchAlert({ message: "Kategori verileri getirilirken hata oluştu.", type: "Error" });
     } finally {
       dispatchBusy({ isBusy: false });
     }
@@ -316,7 +320,6 @@ function CreateTicketProject() {
   useEffect(() => {
     fetchModuleData();
     fetchCompanyData();
-    fetchCategoryData();
     fetchProjectsData();
   }, []);
 
@@ -350,6 +353,15 @@ function CreateTicketProject() {
       dispatchAlert({ message: "Proje adı ve müşteri alanları zorunludur.", type: "Error" });
       return;
     }
+    const beginDate = toNullableDatePayload(projectData.beginDate);
+    const endDate = toNullableDatePayload(projectData.endDate);
+    if (beginDate && endDate && endDate < beginDate) {
+      dispatchAlert({
+        message: "Bitiş tarihi başlangıç tarihinden önce olamaz.",
+        type: "Error",
+      });
+      return;
+    }
     try {
       dispatchBusy({ isBusy: true });
       const conf = getConfiguration();
@@ -358,6 +370,8 @@ function CreateTicketProject() {
         ...projectData,
         projectSupportType: projectData.projectSupportType ?? ProjectSupportType.Project,
         isTest: projectData.isTest ?? false,
+        beginDate,
+        endDate,
         manager: selectedKullanici,
         managerId: selectionKullaniciId,
         userIds: selectionUserIds,
@@ -405,6 +419,15 @@ function CreateTicketProject() {
       dispatchAlert({ message: "Proje adı ve müşteri alanları zorunludur.", type: "Error" });
       return;
     }
+    const beginDate = toNullableDatePayload(projectData.beginDate);
+    const endDate = toNullableDatePayload(projectData.endDate);
+    if (beginDate && endDate && endDate < beginDate) {
+      dispatchAlert({
+        message: "Bitiş tarihi başlangıç tarihinden önce olamaz.",
+        type: "Error",
+      });
+      return;
+    }
     try {
       dispatchBusy({ isBusy: true });
       const conf = getConfiguration();
@@ -413,6 +436,8 @@ function CreateTicketProject() {
         ...projectData,
         projectSupportType: projectData.projectSupportType ?? ProjectSupportType.Project,
         isTest: projectData.isTest ?? false,
+        beginDate,
+        endDate,
         managerId: selectionKullaniciId,
         userIds: selectionUserIds,
         id,
@@ -677,25 +702,39 @@ function CreateTicketProject() {
                 </Select>
               </div>
 
-              {/* Kategori */}
-              <div className="space-y-1.5">
-                <Label>Kategori</Label>
-                <Select
-                  value={projectData.projectCategoryId ?? ""}
-                  onValueChange={(value) => {
-                    const cat = categories.find((c) => c.id === value) ?? null;
-                    setProjectData({ ...projectData, projectCategoryId: value || null, projectCategory: cat });
-                  }}
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue placeholder="Kategori seçiniz" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {categories.map((c) => (
-                      <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+              {/* Başlangıç / Bitiş Tarihi */}
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="project-begin-date">Başlangıç Tarihi</Label>
+                  <Input
+                    id="project-begin-date"
+                    type="date"
+                    value={toDateInputValue(projectData.beginDate)}
+                    onChange={(e) =>
+                      setProjectData({
+                        ...projectData,
+                        beginDate: toNullableDatePayload(e.target.value),
+                      })
+                    }
+                    aria-label="Başlangıç tarihi"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="project-end-date">Bitiş Tarihi</Label>
+                  <Input
+                    id="project-end-date"
+                    type="date"
+                    value={toDateInputValue(projectData.endDate)}
+                    min={toDateInputValue(projectData.beginDate) || undefined}
+                    onChange={(e) =>
+                      setProjectData({
+                        ...projectData,
+                        endDate: toNullableDatePayload(e.target.value),
+                      })
+                    }
+                    aria-label="Bitiş tarihi"
+                  />
+                </div>
               </div>
 
               {/* Proje Sorumlusu — single user search (Popover + Command) */}
@@ -949,15 +988,6 @@ function CreateTicketProject() {
                   </p>
                 )}
               </div>
-
-              <TicketSubProjectsSection
-                ticketProjectId={id}
-                modules={modules}
-                projectUsers={selectedUsers ?? []}
-                projectSupportType={projectData.projectSupportType ?? ProjectSupportType.Project}
-                onDraftChange={setPendingSubProjects}
-                onEffortSummaryChange={handleEffortSummaryChange}
-              />
             </div>
 
             {/* ── RIGHT COLUMN ────────────────────────────────────────── */}
@@ -1145,6 +1175,17 @@ function CreateTicketProject() {
                 </div>
               )}
             </div>
+          </div>
+
+          <div className="mt-8 w-full">
+            <TicketSubProjectsSection
+              ticketProjectId={id}
+              modules={modules}
+              projectUsers={selectedUsers ?? []}
+              projectSupportType={projectData.projectSupportType ?? ProjectSupportType.Project}
+              onDraftChange={setPendingSubProjects}
+              onEffortSummaryChange={handleEffortSummaryChange}
+            />
           </div>
 
           {id && (

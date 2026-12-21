@@ -29,6 +29,7 @@ import {
   SelectValue,
 } from "components/ui/select";
 import { cn } from "lib/utils";
+import WorkCompanyLocationsSection from "../components/WorkCompanyLocationsSection";
 
 interface approveWorkDesign {
   id: ApproveWorkDesign;
@@ -531,6 +532,8 @@ function WorkCompanyCE() {
                 </Select>
               </div>
             </div>
+
+            <WorkCompanyLocationsSection workCompanyId={id} />
             {/* Onaycı (kullanıcı arama) alanı önceki sürümde yorum satırındaydı; iş mantığı state/handler dosyada duruyor. */}
           </CardContent>
 
