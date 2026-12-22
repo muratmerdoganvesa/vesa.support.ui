@@ -832,7 +832,9 @@ function CreateRequest({ ...rest }: createTicketProps) {
   const applyEffortResponse = (data: TicketEffortListResponseDto) => {
     setExistingEfforts(data.items ?? []);
     setIsEffortDeptManager(Boolean(data.isDepartmentManager));
-    setCanEnterInvoiceHours(Boolean(data.canEnterInvoiceHours ?? data.isDepartmentManager));
+    // false geçerli değerdir; ?? ile isDepartmentManager'a düşülmemeli
+    // (efor onaycısı dolu departman yöneticisinde fatura saati zorunlu olmamalı).
+    setCanEnterInvoiceHours(Boolean(data.canEnterInvoiceHours));
     setIsEffortEnter(Boolean(data.isEffortEnter));
     setCanEnterEffort(Boolean(data.canEnterEffort));
     setCanSeeEffortTab(Boolean(data.canSeeEffortTab));
