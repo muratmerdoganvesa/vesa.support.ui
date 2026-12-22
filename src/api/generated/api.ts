@@ -5276,6 +5276,12 @@ export interface CreateUserDto {
      * @memberof CreateUserDto
      */
     'isManDayEnter'?: boolean;
+    /**
+     * 
+     * @type {string}
+     * @memberof CreateUserDto
+     */
+    'workCompanyLocationId'?: string | null;
 }
 
 
@@ -20518,6 +20524,12 @@ export interface UpdateUserDto {
      * @memberof UpdateUserDto
      */
     'isManDayEnter'?: boolean;
+    /**
+     * 
+     * @type {string}
+     * @memberof UpdateUserDto
+     */
+    'workCompanyLocationId'?: string | null;
 }
 
 
@@ -21220,6 +21232,12 @@ export interface UserAppDto {
      * @memberof UserAppDto
      */
     'isManDayEnter'?: boolean;
+    /**
+     * 
+     * @type {string}
+     * @memberof UserAppDto
+     */
+    'workCompanyLocationId'?: string | null;
 }
 
 
