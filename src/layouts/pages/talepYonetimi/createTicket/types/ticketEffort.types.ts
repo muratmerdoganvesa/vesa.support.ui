@@ -12,7 +12,11 @@ export interface TicketEffortListDto {
 
 export interface TicketEffortListResponseDto {
   isDepartmentManager?: boolean;
-  /** Kendi eforunda fatura saati girer. Departman yöneticisinin efor onaycısı boşsa true. */
+  /**
+   * Kendi eforunda fatura saati girer/zorunlu tutar.
+   * Departman yöneticisinin efor onaycısı (EffortApprove) boşsa veya kapsam yöneticisiyse true.
+   * Efor onaycısı doluysa false — normal efor istenen kişi gibi yalnızca fiili saat girer.
+   */
   canEnterInvoiceHours?: boolean;
   isEffortEnter?: boolean;
   canEnterEffort?: boolean;
