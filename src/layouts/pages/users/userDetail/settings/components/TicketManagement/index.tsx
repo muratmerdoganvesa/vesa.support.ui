@@ -15,6 +15,10 @@ import {
   WorkCompanyApi,
   WorkCompanyDto,
 } from "api/generated";
+import {
+  fetchWorkCompanyLocationsByCompany,
+  type WorkCompanyLocationDto,
+} from "layouts/pages/workCompany/api/workCompanyLocationApi";
 import { Card, CardContent, CardHeader, CardTitle } from "components/ui/card";
 import { Label } from "components/ui/label";
 import { Checkbox } from "components/ui/checkbox";
@@ -139,6 +143,7 @@ function TicketManagement({ formData }: any): JSX.Element {
   const {
     ticketDepartmentId: ticketDepartmentIdV,
     workCompanyId: workCompanyIdV,
+    workCompanyLocationId: workCompanyLocationIdV,
     hasTicketPermission: hasTicketPermissionV,
     hasDepartmentPermission: hasDepartmentPermissionV,
     hasCompanyPermission: hasCompanyPermissionV,
@@ -160,6 +165,7 @@ function TicketManagement({ formData }: any): JSX.Element {
   const [roleData, setRoleData] = useState<IdentityRole[]>([]);
   const [selectedRoles, setSelectedRoles] = useState<string[]>([]);
   const [companies, setCompanies] = useState<WorkCompanyDto[]>([]);
+  const [locations, setLocations] = useState<WorkCompanyLocationDto[]>([]);
   const [positionData, setPositionData] = useState<PositionListDto[]>([]);
   const [userLevelData, setUserLevelData] = useState<ILevels[]>([]);
 
@@ -191,6 +197,40 @@ function TicketManagement({ formData }: any): JSX.Element {
     load();
   }, []);
 
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadLocations = async () => {
+      if (!workCompanyIdV) {
+        setLocations([]);
+        return;
+      }
+
+      try {
+        const data = await fetchWorkCompanyLocationsByCompany(String(workCompanyIdV));
+        if (cancelled) return;
+
+        setLocations(data);
+
+        if (
+          workCompanyLocationIdV &&
+          !data.some((location) => location.id === String(workCompanyLocationIdV))
+        ) {
+          setFieldValue("workCompanyLocationId", null);
+        }
+      } catch (error) {
+        if (cancelled) return;
+        setLocations([]);
+        dispatchAlert({ message: "Lokasyonlar yüklenirken hata: " + error, type: "Error" });
+      }
+    };
+
+    loadLocations();
+    return () => {
+      cancelled = true;
+    };
+  }, [workCompanyIdV]);
+
   // Sync selected role names when form values or roleData loads
   useEffect(() => {
     const names = roleData
@@ -202,6 +242,7 @@ function TicketManagement({ formData }: any): JSX.Element {
   // ── Flat string options ───────────────────────────────────────────────
   const deptOptions    = departmentData.map((d) => d.departmentText);
   const companyOptions = companies.map((c) => (c as any).name as string);
+  const locationOptions = locations.map((l) => l.locationName);
   const userOptions    = usersData.map((u) => `${u.firstName ?? ""} ${u.lastName ?? ""}`.trim());
   const posOptions     = positionData.map((p) => p.name);
   const levelOptions   = userLevelData.map((l) => l.description);
@@ -209,6 +250,7 @@ function TicketManagement({ formData }: any): JSX.Element {
   // ── Current value labels ──────────────────────────────────────────────
   const deptLabel    = departmentData.find((d) => d.id === ticketDepartmentIdV)?.departmentText ?? "";
   const companyLabel = (companies.find((c) => c.id === workCompanyIdV) as any)?.name ?? "";
+  const locationLabel = locations.find((l) => l.id === String(workCompanyLocationIdV ?? ""))?.locationName ?? "";
   const userLabel    = (() => {
     const u = usersData.find((u) => u.id === mainManagerUserAppIdV);
     return u ? `${u.firstName ?? ""} ${u.lastName ?? ""}`.trim() : "";
@@ -227,7 +269,12 @@ function TicketManagement({ formData }: any): JSX.Element {
   };
 
   const handleDept    = (l: string) => setFieldValue("ticketDepartmentId", departmentData.find((d) => d.departmentText === l)?.id ?? "");
-  const handleCompany = (l: string) => setFieldValue("workCompanyId", companies.find((c) => (c as any).name === l)?.id ?? "");
+  const handleCompany = (l: string) => {
+    setFieldValue("workCompanyId", companies.find((c) => (c as any).name === l)?.id ?? "");
+    setFieldValue("workCompanyLocationId", null);
+  };
+  const handleLocation = (l: string) =>
+    setFieldValue("workCompanyLocationId", locations.find((loc) => loc.locationName === l)?.id ?? null);
   const handleUser    = (l: string) => setFieldValue("mainManagerUserAppId", usersData.find((u) => `${u.firstName ?? ""} ${u.lastName ?? ""}`.trim() === l)?.id ?? null);
   const handlePos     = (l: string) => setFieldValue("positionId", positionData.find((p) => p.name === l)?.id ?? null);
   const handleLevel   = (l: string) => setFieldValue("userLevel", userLevelData.find((lv) => lv.description === l)?.id ?? null);
@@ -270,6 +317,14 @@ function TicketManagement({ formData }: any): JSX.Element {
           />
           <ComboField id="combo-dept"    label="Departman"          placeholder="Departman seçin…"    options={deptOptions}    value={deptLabel}    onChange={handleDept}    />
           <ComboField id="combo-company" label="Şirket"             placeholder="Şirket seçin…"       options={companyOptions} value={companyLabel} onChange={handleCompany} />
+          <ComboField
+            id="combo-location"
+            label="Lokasyon"
+            placeholder={workCompanyIdV ? (locations.length ? "Lokasyon seçin…" : "Bu şirkete ait lokasyon yok") : "Önce şirket seçin…"}
+            options={locationOptions}
+            value={locationLabel}
+            onChange={handleLocation}
+          />
           <ComboField id="combo-user"    label="Asıl Yönetici"      placeholder="Yönetici seçin…"     options={userOptions}    value={userLabel}    onChange={handleUser}    />
           <ComboField id="combo-pos"     label="Pozisyon"           placeholder="Pozisyon seçin…"     options={posOptions}     value={posLabel}     onChange={handlePos}     />
           <ComboField id="combo-level"   label="Kullanıcı Seviyesi" placeholder="Seviye seçin…"       options={levelOptions}   value={levelLabel}   onChange={handleLevel}   />

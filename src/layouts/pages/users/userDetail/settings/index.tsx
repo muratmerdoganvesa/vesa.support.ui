@@ -49,6 +49,9 @@ function Settings(): JSX.Element {
         dispatchBusy({ isBusy: false });
         return;
       }
+      if (!update.workCompanyLocationId) {
+        update.workCompanyLocationId = null;
+      }
       if (update.ticketDepartmentId == null) {
         dispatchAlert({ message: "Departman Alanı Boş Bırakılamaz", type: "Error" });
         dispatchBusy({ isBusy: false });
@@ -80,6 +83,9 @@ function Settings(): JSX.Element {
       const conf = getConfiguration();
       const api = new UserApi(conf);
       create.lastLoginIp = "";
+      if (!create.workCompanyLocationId) {
+        create.workCompanyLocationId = null;
+      }
       try {
         await api.apiUserPost(values.isMailSender, create);
       } catch (error: any) {
@@ -129,6 +135,7 @@ function Settings(): JSX.Element {
       ticketDepartmentId: data.data.ticketDepartmentId || "",
       roleIds: data.data.roles || [],
       workCompanyId: data.data.workCompanyId || "",
+      workCompanyLocationId: data.data.workCompanyLocationId || null,
       hasTicketPermission: data.data.hasTicketPermission || false,
       hasDepartmentPermission: data.data.hasDepartmentPermission || false,
       hasCompanyPermission: data.data.hasCompanyPermission || false,

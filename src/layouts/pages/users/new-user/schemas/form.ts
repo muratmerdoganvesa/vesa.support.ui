@@ -184,6 +184,12 @@ let form = {
       type: "text",
       errorMsg: "workCompanyId",
     },
+    workCompanyLocationId: {
+      name: "workCompanyLocationId",
+      label: "Lokasyon",
+      type: "text",
+      errorMsg: "workCompanyLocationId",
+    },
     hasTicketPermission: {
       name: "hasTicketPermission",
       label: "Başkası Adına Talep Oluşturma",
