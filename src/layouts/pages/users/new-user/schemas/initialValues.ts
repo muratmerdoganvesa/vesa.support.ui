@@ -43,6 +43,7 @@ let {
     roleIds, // Ticket Yetki
     ticketDepartmentId,
     workCompanyId,
+    workCompanyLocationId,
     hasTicketPermission,
     hasDepartmentPermission,
     hasCompanyPermission,
@@ -96,6 +97,7 @@ let initialValues: InitialValuesType = {
   [roleIds.name]: [],
   [ticketDepartmentId.name]: "",
   [workCompanyId.name]: "",
+  [workCompanyLocationId.name]: null,
   [hasTicketPermission.name]: false,
   [hasDepartmentPermission.name]: false,
   [hasCompanyPermission.name]: false,
