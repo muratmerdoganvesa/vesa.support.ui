@@ -29,6 +29,7 @@ import {
   resolveSubProjectSupportType,
   subProjectSupportTypeOptions,
 } from "../projectSupportTypeHelpers";
+import TypedDateInput from "./TypedDateInput";
 
 type TicketSubProjectFormValues = {
   name: string;
@@ -570,25 +571,23 @@ const TicketSubProjectDialog = ({
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="sub-project-begin-date">Başlangıç tarihi</Label>
-              <Input
+              <TypedDateInput
                 id="sub-project-begin-date"
-                type="date"
-                value={values.beginDate}
-                onChange={(e) =>
-                  setValues((prev) => ({ ...prev, beginDate: e.target.value }))
+                value={values.beginDate || null}
+                onChange={(iso) =>
+                  setValues((prev) => ({ ...prev, beginDate: iso ?? "" }))
                 }
                 aria-label="Başlangıç tarihi"
               />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="sub-project-end-date">Bitiş tarihi</Label>
-              <Input
+              <TypedDateInput
                 id="sub-project-end-date"
-                type="date"
-                value={values.endDate}
-                min={values.beginDate || undefined}
-                onChange={(e) =>
-                  setValues((prev) => ({ ...prev, endDate: e.target.value }))
+                value={values.endDate || null}
+                min={values.beginDate || null}
+                onChange={(iso) =>
+                  setValues((prev) => ({ ...prev, endDate: iso ?? "" }))
                 }
                 aria-label="Bitiş tarihi"
               />
