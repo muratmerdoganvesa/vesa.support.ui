@@ -28,6 +28,7 @@ import {
 } from "layouts/pages/ticketProjects/projectSupportTypeHelpers";
 import TicketSubProjectsSection from "layouts/pages/ticketProjects/components/TicketSubProjectsSection";
 import ActivityFieldRulesSection from "layouts/pages/ticketProjects/components/ActivityFieldRulesSection";
+import TypedDateInput from "layouts/pages/ticketProjects/components/TypedDateInput";
 import {
   createTicketSubProject,
   type TicketSubProjectDraftPayload,
@@ -706,31 +707,29 @@ function CreateTicketProject() {
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5">
                   <Label htmlFor="project-begin-date">Başlangıç Tarihi</Label>
-                  <Input
+                  <TypedDateInput
                     id="project-begin-date"
-                    type="date"
-                    value={toDateInputValue(projectData.beginDate)}
-                    onChange={(e) =>
-                      setProjectData({
-                        ...projectData,
-                        beginDate: toNullableDatePayload(e.target.value),
-                      })
+                    value={toDateInputValue(projectData.beginDate) || null}
+                    onChange={(iso) =>
+                      setProjectData((prev) => ({
+                        ...prev,
+                        beginDate: iso,
+                      }))
                     }
                     aria-label="Başlangıç tarihi"
                   />
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="project-end-date">Bitiş Tarihi</Label>
-                  <Input
+                  <TypedDateInput
                     id="project-end-date"
-                    type="date"
-                    value={toDateInputValue(projectData.endDate)}
-                    min={toDateInputValue(projectData.beginDate) || undefined}
-                    onChange={(e) =>
-                      setProjectData({
-                        ...projectData,
-                        endDate: toNullableDatePayload(e.target.value),
-                      })
+                    value={toDateInputValue(projectData.endDate) || null}
+                    min={toDateInputValue(projectData.beginDate) || null}
+                    onChange={(iso) =>
+                      setProjectData((prev) => ({
+                        ...prev,
+                        endDate: iso,
+                      }))
                     }
                     aria-label="Bitiş tarihi"
                   />
